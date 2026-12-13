@@ -1,25 +1,25 @@
 import crypto from "crypto";
-import type { ApiRequest, ApiResponse } from "./_lib/http";
+import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 import {
   getSupabaseAdmin,
   isSupabaseConfigured,
   formatSupabaseError,
   classifySupabaseError,
-} from "./_lib/supabase";
-import { getActiveServices } from "./_lib/servicesCatalog";
+} from "./_lib/supabase.js";
+import { getActiveServices } from "./_lib/servicesCatalog.js";
 import {
   validateBookingPayload,
   isValidBookingId,
   isValidBookingStatus,
-} from "./_lib/validation";
+} from "./_lib/validation.js";
 import {
   getClientIp,
   hashClientIp,
   checkMemoryRateLimit,
   checkDistributedBookingRateLimit,
-} from "./_lib/rateLimit";
-import { verifyAdminRequest } from "./_lib/auth";
-import { sendBookingEmails, SavedBookingRecord } from "./_lib/emails";
+} from "./_lib/rateLimit.js";
+import { verifyAdminRequest } from "./_lib/auth.js";
+import { sendBookingEmails, SavedBookingRecord } from "./_lib/emails.js";
 
 function mapRowToBooking(row: SavedBookingRecord) {
   return {

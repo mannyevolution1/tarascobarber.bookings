@@ -1,5 +1,5 @@
 import { Resend } from "resend";
-import { escapeHtml } from "./validation";
+import { escapeHtml } from "./validation.js";
 
 export interface SavedBookingRecord {
   id: string;

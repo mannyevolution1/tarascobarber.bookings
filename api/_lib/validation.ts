@@ -1,4 +1,4 @@
-import { ServiceRecord } from "./servicesCatalog";
+import { ServiceRecord } from "./servicesCatalog.js";
 
 export type ExperienceType = "studio" | "mobile";
 export type BookingStatus = "pending" | "approved" | "declined";

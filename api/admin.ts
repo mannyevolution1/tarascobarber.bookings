@@ -1,10 +1,10 @@
-import type { ApiRequest, ApiResponse } from "./_lib/http";
+import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 import {
   getSupabaseAdmin,
   isSupabaseConfigured,
   classifySupabaseError,
   formatSupabaseError,
-} from "./_lib/supabase";
+} from "./_lib/supabase.js";
 import {
   getAdminAuthStatus,
   verifyAdminPassword,
@@ -12,8 +12,8 @@ import {
   createAdminSession,
   verifyAdminRequest,
   revokeAdminSession,
-} from "./_lib/auth";
-import { getClientIp, hashClientIp, checkMemoryRateLimit } from "./_lib/rateLimit";
+} from "./_lib/auth.js";
+import { getClientIp, hashClientIp, checkMemoryRateLimit } from "./_lib/rateLimit.js";
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("Cache-Control", "no-store");

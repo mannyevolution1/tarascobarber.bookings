@@ -1,7 +1,7 @@
-import type { ApiRequest, ApiResponse } from "./_lib/http";
-import { getSupabaseAdmin, isSupabaseConfigured } from "./_lib/supabase";
-import { DEFAULT_SERVICES, getActiveServices } from "./_lib/servicesCatalog";
-import { verifyAdminRequest } from "./_lib/auth";
+import type { ApiRequest, ApiResponse } from "./_lib/http.js";
+import { getSupabaseAdmin, isSupabaseConfigured } from "./_lib/supabase.js";
+import { DEFAULT_SERVICES, getActiveServices } from "./_lib/servicesCatalog.js";
+import { verifyAdminRequest } from "./_lib/auth.js";
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("Cache-Control", "no-store");
