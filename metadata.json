@@ -1,0 +1,6 @@
+{
+  "name": "Tarasco Barber Shop",
+  "description": "Premium barbering. I’ll come to you, or you can come to me. Book your appointment today.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
