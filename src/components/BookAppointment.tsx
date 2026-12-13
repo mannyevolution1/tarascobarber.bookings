@@ -99,40 +99,37 @@ export default function BookAppointment() {
 
   const selectedService = services.find(s => s.id === serviceId);
 
-  // Time slots generator based on schedule rules
-  const getAvailableTimeSlots = (dateString: string) => {
-    if (!dateString) return [];
-    const date = new Date(dateString + "T00:00:00");
-    const day = date.getDay(); // 0 is Sunday, 6 is Saturday, 1-5 is Mon-Fri
-
-    const slots: string[] = [];
-    
-    const isWeekend = day === 0 || day === 6;
-
-    if (isWeekend) {
-      // 10:00 AM to 3:00 PM (15:00)
-      const morningTimes = [
-        "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM", 
-        "12:00 PM", "12:30 PM", "1:00 PM", "1:30 PM", "2:00 PM", "2:30 PM"
-      ];
-      // 5:00 PM (17:00) to 8:00 PM (20:00)
-      const eveningTimes = [
-        "5:00 PM", "5:30 PM", "6:00 PM", "6:30 PM", "7:00 PM", "7:30 PM"
-      ];
-      slots.push(...morningTimes, ...eveningTimes);
-    } else {
-      // Monday to Friday: 3:00 PM to 8:00 PM
-      const weekdayTimes = [
-        "3:00 PM", "3:30 PM", "4:00 PM", "4:30 PM", 
-        "5:00 PM", "5:30 PM", "6:00 PM", "6:30 PM", "7:00 PM", "7:30 PM"
-      ];
-      slots.push(...weekdayTimes);
+  const [timeSlots, setTimeSlots] = useState<string[]>([]);
+  const [checkingTimes, setCheckingTimes] = useState(false);
+  const [timeError, setTimeError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    if (step !== 4 || !selectedDate || !experience || !serviceId) return;
+    const controller = new AbortController();
+    setTimeSlots([]);
+    setTimeError("");
+    setCheckingTimes(true);
+    const query = new URLSearchParams({ date: selectedDate, experience, serviceId });
+    async function checkSchedule() {
+      try {
+        const response = await fetch("/api/availability?" + query, { signal: controller.signal, cache: "no-store" });
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        if (!response.ok || !Array.isArray(data.times)) {
+          setTimeError(data.error || "Unable to check availability. Please try again.");
+          return;
+        }
+        setTimeSlots(data.times);
+        setSelectedTime(previous => data.times.includes(previous) ? previous : "");
+      } catch {
+        if (!controller.signal.aborted) setTimeError("Unable to check availability. Please try again.");
+      } finally {
+        if (!controller.signal.aborted) setCheckingTimes(false);
+      }
     }
-
-    return slots;
-  };
-
-  const timeSlots = getAvailableTimeSlots(selectedDate);
+    checkSchedule();
+    return () => controller.abort();
+  }, [step, selectedDate, experience, serviceId, refresh]);
 
   // Calculate pricing breakdown
   const getPricing = () => {
@@ -165,7 +162,7 @@ export default function BookAppointment() {
     if (step === 3 && !selectedDate) {
       errors.push("Please select a reservation date.");
     }
-    if (step === 4 && !selectedTime) {
+    if (step === 4 && (checkingTimes || !selectedTime || !timeSlots.includes(selectedTime))) {
       errors.push("Please select an available time slot.");
     }
     if (step === 5) {
@@ -224,6 +221,7 @@ export default function BookAppointment() {
 
       let data: {
         success?: boolean;
+        slotUnavailable?: boolean;
         booking?: Booking;
         error?: string;
         errors?: string[];
@@ -245,6 +243,10 @@ export default function BookAppointment() {
           Array.isArray(data.errors) && data.errors.length > 0
             ? data.errors
             : [data.error || "Unable to save your booking request. Please try again."];
+        if (data.slotUnavailable) {
+          setSelectedTime("");
+          setStep(4);
+        }
         setFormErrors(serverErrors);
         return;
       }
@@ -451,7 +453,7 @@ export default function BookAppointment() {
                   </label>
                   <input
                     type="date"
-                    min={new Date().toISOString().split("T")[0]}
+                    min={new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Los_Angeles" }).format(new Date())}
                     value={selectedDate}
                     onChange={(e) => {
                       setSelectedDate(e.target.value);
@@ -484,11 +486,17 @@ export default function BookAppointment() {
                     Choose Available Time
                   </h3>
                   <p className="text-sm text-[#A1A1A1] font-light">
-                    Selecting slot for {selectedDate}. Slots strictly omit unavailable hours.
+                    {selectedDate} · Pacific time
+                    {experience === "mobile" && " · We reserve 30 minutes before and after your visit for travel."}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[300px] overflow-y-auto pr-2 scrollbar-thin pt-4">
+                  <div role="status" className="col-span-full text-sm text-white/75">
+                    {checkingTimes ? "Checking availability…" : timeError ? (
+                      <>{timeError} <button type="button" className="underline" onClick={() => setRefresh(n => n + 1)}>Retry</button></>
+                    ) : !timeSlots.length ? "No times available for this service. Go back to choose another date." : null}
+                  </div>
                   {timeSlots.map((time) => (
                     <button
                       key={time}
@@ -628,7 +636,7 @@ export default function BookAppointment() {
                     Review Appointment Summary
                   </h3>
                   <p className="text-sm text-[#A1A1A1] font-light">
-                    Double-check all reservation parameters before committing your booking request.
+                    Check the details before confirming your appointment.
                   </p>
                 </div>
 
@@ -686,7 +694,7 @@ export default function BookAppointment() {
                     </div>
 
                     <div className="text-[10px] text-[#A1A1A1] leading-relaxed pt-6 font-light">
-                      * Requests will be directed to christian.larakdp@icloud.com. Appointments remain subject to final confirmation via text/email.
+                      Your appointment will be confirmed immediately if the time is still available. All times are Pacific.
                     </div>
                   </div>
                 </div>
@@ -707,41 +715,18 @@ export default function BookAppointment() {
 
                 <div className="space-y-2">
                   <span className="inline-block px-3 py-1 bg-[#111111] border border-white/10 font-mono text-xs text-[#B11226] font-bold tracking-widest uppercase">
-                    Ref: {submittedBooking.id} • Pending Confirmation
+                    Ref. {submittedBooking.id} • {submittedBooking.status === "approved" ? "Confirmed" : "Pending"}
                   </span>
                   <h3 className="text-3xl font-anton text-white uppercase tracking-wider pt-2">
-                    Booking Request Received
+                    {submittedBooking.status === "approved" ? "Appointment confirmed" : "Request received"}
                   </h3>
+                  <p className="text-sm text-white">
+                    {submittedBooking.serviceName} · {submittedBooking.date} at {submittedBooking.time} PT
+                  </p>
                   <p className="text-sm text-[#A1A1A1] max-w-md mx-auto font-light leading-relaxed">
-                    {emailNotification?.customerEmailSent ? (
-                      <>
-                        Your appointment request has been saved and a receipt has been sent to{" "}
-                        <span className="text-white font-semibold">{submittedBooking.email}</span>.
-                      </>
-                    ) : (
-                      <>
-                        Your appointment request has been securely saved under reference{" "}
-                        <span className="text-white font-semibold font-mono">{submittedBooking.id}</span>.
-                      </>
-                    )}
-                  </p>
-                  {emailNotification &&
-                    (!emailNotification.barberEmailSent || !emailNotification.customerEmailSent) && (
-                      <p className="text-xs text-yellow-500/90 max-w-md mx-auto pt-1">
-                        Your booking is saved, though email receipt delivery is pending server email configuration.
-                      </p>
-                    )}
-                </div>
-
-                <div className="p-6 bg-[#111111]/50 border border-white/5 text-xs max-w-md mx-auto space-y-2 text-left">
-                  <p className="text-white font-bold uppercase tracking-wider text-center border-b border-white/5 pb-2 mb-2 text-[#B11226]">
-                    Next Steps
-                  </p>
-                  <p className="text-white/80 font-light">
-                    1. <span className="font-semibold text-white">Reviewing slot:</span> I will cross-reference travel distance and other slots.
-                  </p>
-                  <p className="text-white/80 font-light">
-                    2. <span className="font-semibold text-white">Final SMS/Email:</span> You will receive a direct confirmation text or email shortly to finalize.
+                    {emailNotification?.customerEmailSent
+                      ? <>Confirmation sent to <span className="text-white">{submittedBooking.email}</span>.</>
+                      : "Your appointment is saved. Email was unavailable, so please save this reference and time."}
                   </p>
                 </div>
 
@@ -804,7 +789,7 @@ export default function BookAppointment() {
                   className="px-8 py-4 bg-[#B11226] hover:bg-[#D11A2A] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-widest flex items-center gap-2 transition-all duration-300 shadow-xl shadow-[#B11226]/15 hover:shadow-[#B11226]/35"
                 >
                   <Sparkles className={`w-4 h-4 ${isSubmitting ? "animate-spin" : ""}`} />
-                  <span>{isSubmitting ? "Submitting Request..." : "Request Booking"}</span>
+                  <span>{isSubmitting ? "Confirming..." : "Confirm Appointment"}</span>
                 </button>
               )}
             </div>

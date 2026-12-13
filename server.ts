@@ -4,6 +4,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import type { ApiRequest, ApiResponse } from "./api/_lib/http";
 import bookingsHandler from "./api/bookings";
+import availabilityHandler from "./api/availability";
 import adminHandler from "./api/admin";
 import servicesHandler from "./api/services";
 
@@ -18,6 +19,9 @@ async function startServer() {
   app.use(express.json({ limit: "100kb" }));
 
   // Mount Vercel-compatible API handlers on Express for local dev / AI Studio preview
+  app.get("/api/availability", (req, res) =>
+    availabilityHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
+  );
   app.all("/api/bookings", (req, res) =>
     bookingsHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
   );

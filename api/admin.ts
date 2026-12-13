@@ -1,3 +1,4 @@
+import { isResendConfigured } from "./_lib/emails.js";
 import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 import {
   getSupabaseAdmin,
@@ -42,7 +43,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const authenticated = await verifyAdminRequest(req, supabase);
       const { error: schemaErr } = await supabase
         .from("bookings")
-        .select("id, idempotency_key")
+        .select("id, idempotency_key, scheduled_minutes")
         .limit(1);
 
       let schemaReady = true;
@@ -60,6 +61,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         ...status,
         authenticated,
         schemaReady,
+        emailConfigured: isResendConfigured(),
         schemaIssue,
       });
     } catch (err) {

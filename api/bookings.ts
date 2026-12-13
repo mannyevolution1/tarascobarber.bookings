@@ -19,7 +19,8 @@ import {
   checkDistributedBookingRateLimit,
 } from "./_lib/rateLimit.js";
 import { verifyAdminRequest } from "./_lib/auth.js";
-import { sendBookingEmails, SavedBookingRecord } from "./_lib/emails.js";
+import { availableTimes } from "./_lib/schedule.js";
+import { sendBookingEmails, type SavedBookingRecord } from "./_lib/emails.js";
 
 function mapRowToBooking(row: SavedBookingRecord) {
   return {
@@ -63,7 +64,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
   }
 
-  // POST /api/bookings — Create a new pending booking request
+  // POST /api/bookings — Confirm a new appointment
   if (req.method === "POST") {
     try {
       const clientIp = getClientIp(req);
@@ -115,7 +116,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
           return res.status(409).json({
             error: "This booking request has already been submitted.",
             duplicate: true,
-            booking: mapRowToBooking(existingByKey as SavedBookingRecord),
           });
         }
       }
@@ -143,24 +143,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         });
       }
 
-      // Prevent booking a slot that has already been manually approved
-      const { data: approvedSlot, error: approvedErr } = await supabase
-        .from("bookings")
-        .select("id")
-        .eq("booking_date", input.date)
-        .eq("booking_time", input.time)
-        .eq("status", "approved")
-        .maybeSingle();
-
-      if (approvedErr) {
-        console.error(`[bookings] Approved slot check error: ${formatSupabaseError(approvedErr)}`);
-        const mapped = classifySupabaseError(approvedErr, "Failed to verify slot availability.");
-        return res.status(mapped.status).json({ error: mapped.message });
-      }
-
-      if (approvedSlot) {
+      // Validate current Pacific time, shift boundaries and both travel legs.
+      // PostgreSQL's exclusion constraint arbitrates competing writes atomically.
+      if (!availableTimes(input.date, input.experience, input.service.durationMin, []).includes(input.time)) {
         return res.status(409).json({
-          error: "This time slot has already been confirmed for another client. Please select a different time.",
+          error: "That time no longer fits the schedule. Please choose a different time.",
           slotUnavailable: true,
         });
       }
@@ -181,7 +168,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         address: input.address,
         city: input.city,
         zip_code: input.zipCode,
-        status: "pending" as const,
+        status: "approved" as const,
+        duration_snapshot: input.service.durationMin,
         total_price: input.totalPrice,
         travel_fee: input.travelFee,
         idempotency_key: input.idempotencyKey,
@@ -197,6 +185,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         .single();
 
       if (insertError || !savedRow) {
+        if (insertError?.code === "23P01" ||
+            (insertError?.code === "23505" && insertError.message.includes("approved_slot"))) {
+          return res.status(409).json({
+            error: "That time is no longer available. Please choose another.",
+            slotUnavailable: true,
+          });
+        }
         if (insertError?.code === "23505") {
           return res.status(409).json({
             error: "A duplicate booking request was detected for this date and time.",
@@ -212,19 +207,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       }
 
       // Send transactional emails via Resend ONLY after the booking is safely stored
-      const emailResult = await sendBookingEmails(
-        savedRow as SavedBookingRecord,
-        input.service.duration
-      );
-
-      if (emailResult.barberEmailSent || emailResult.customerEmailSent) {
-        await supabase
-          .from("bookings")
-          .update({
+      // A mail outage must never turn a saved appointment into a failed submission.
+      let emailResult = { barberEmailSent: false, customerEmailSent: false, warnings: [] as string[] };
+      try {
+        emailResult = await sendBookingEmails(savedRow as SavedBookingRecord, input.service.duration);
+        if (emailResult.barberEmailSent || emailResult.customerEmailSent) {
+          const { error } = await supabase.from("bookings").update({
             barber_email_sent: emailResult.barberEmailSent,
             customer_email_sent: emailResult.customerEmailSent,
-          })
-          .eq("id", bookingId);
+          }).eq("id", bookingId);
+          if (error) console.error("[bookings] Could not save email status", error.code);
+        }
+      } catch {
+        console.error("[bookings] Email service unavailable after booking");
       }
 
       return res.status(201).json({
@@ -260,7 +255,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       }
 
       return res.status(200).json({
-        bookings: (data as SavedBookingRecord[]).map(mapRowToBooking),
+        bookings: data.map(row => ({
+          ...mapRowToBooking(row as SavedBookingRecord),
+          barberEmailSent: row.barber_email_sent,
+          customerEmailSent: row.customer_email_sent,
+        })),
       });
     } catch (err) {
       console.error("[bookings] Unexpected GET error:", err);
@@ -297,9 +296,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         .maybeSingle();
 
       if (error) {
-        if (error.code === "23505") {
+        if (error.code === "23505" || error.code === "23P01") {
           return res.status(409).json({
-            error: "Another appointment is already approved for this date and time slot.",
+            error: "This appointment overlaps a confirmed service or its travel time.",
           });
         }
         console.error(`[bookings] Supabase PATCH error: ${formatSupabaseError(error)}`);

@@ -71,7 +71,7 @@ export async function sendBookingEmails(
   const safeService = escapeHtml(booking.service_name);
   const safeDuration = escapeHtml(serviceDuration);
   const safeDate = escapeHtml(booking.booking_date);
-  const safeTime = escapeHtml(booking.booking_time);
+  const safeTime = escapeHtml(booking.booking_time) + " PT";
   const safeAddress = escapeHtml(fullAddress);
   const safeNotes = booking.notes ? escapeHtml(booking.notes) : "None provided";
   const safeBarberEmail = escapeHtml(barberEmail);
@@ -83,14 +83,14 @@ export async function sendBookingEmails(
     <div style="background-color:#050505;color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:32px 16px;">
       <div style="max-width:600px;margin:0 auto;background-color:#0B0B0B;border:1px solid #222222;border-top:3px solid #B11226;padding:28px;">
         <p style="margin:0 0 6px 0;font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:#B11226;font-weight:700;">
-          NEW BOOKING REQUEST • PENDING CONFIRMATION
+          NEW CONFIRMED APPOINTMENT
         </p>
         <h1 style="margin:0 0 20px 0;font-size:24px;letter-spacing:0.04em;text-transform:uppercase;color:#ffffff;">
           Tarasco Barber Shop
         </h1>
 
         <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#A1A1A1;">
-          A new appointment request has been saved as <strong style="color:#ffffff;">Pending</strong>. Reply directly to this email to message <strong style="color:#ffffff;">${safeName}</strong>, or approve/decline the request in your Admin Dashboard.
+          This appointment is confirmed. ${booking.experience === "mobile" ? "Your calendar reserves 30 minutes before and after this visit for travel." : ""} Reply to contact ${safeName}.
         </p>
 
         <table style="width:100%;border-collapse:collapse;background-color:#111111;border:1px solid #222222;margin-bottom:20px;">
@@ -124,7 +124,7 @@ export async function sendBookingEmails(
   `;
 
   const barberText = [
-    `NEW BOOKING REQUEST (${booking.id}) - PENDING CONFIRMATION`,
+    `CONFIRMED APPOINTMENT (${booking.id})`,
     `Tarasco Barber Shop`,
     ``,
     `Customer: ${booking.full_name}`,
@@ -132,8 +132,9 @@ export async function sendBookingEmails(
     `Email: ${booking.email}`,
     `Experience: ${experienceLabel}`,
     `Service: ${booking.service_name} (${serviceDuration})`,
-    `Date & Time: ${booking.booking_date} at ${booking.booking_time}`,
+    `Date & Time: ${booking.booking_date} at ${booking.booking_time} PT`,
     `Location: ${fullAddress}`,
+    booking.experience === "mobile" ? "Travel reserved for 30 minutes before and after service." : "",
     `Estimated Total: $${booking.total_price}${booking.experience === "mobile" ? ` (includes $${booking.travel_fee} travel fee)` : ""}`,
     `Notes: ${booking.notes || "None provided"}`,
     ``,
@@ -145,22 +146,22 @@ export async function sendBookingEmails(
     <div style="background-color:#050505;color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:32px 16px;">
       <div style="max-width:600px;margin:0 auto;background-color:#0B0B0B;border:1px solid #222222;border-top:3px solid #B11226;padding:28px;">
         <p style="margin:0 0 6px 0;font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:#B11226;font-weight:700;">
-          BOOKING REQUEST RECEIPT
+          APPOINTMENT CONFIRMED
         </p>
         <h1 style="margin:0 0 16px 0;font-size:24px;letter-spacing:0.04em;text-transform:uppercase;color:#ffffff;">
           Tarasco Barber Shop
         </h1>
 
         <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#A1A1A1;">
-          Thank you, <strong style="color:#ffffff;">${safeName}</strong>. Your appointment request has been received and is currently <strong style="color:#ffffff;">pending confirmation</strong>. We will review availability and follow up shortly to confirm your slot.
+          Thank you, <strong style="color:#ffffff;">${safeName}</strong>. Your appointment is <strong style="color:#ffffff;">confirmed</strong>. We look forward to seeing you.
         </p>
 
         <table style="width:100%;border-collapse:collapse;background-color:#111111;border:1px solid #222222;margin-bottom:20px;">
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Reference ID</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#B11226;font-family:monospace;font-weight:700;font-size:13px;text-align:right;">${safeId}</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Status</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#eab308;font-weight:700;font-size:12px;text-transform:uppercase;text-align:right;">Pending Confirmation</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Status</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#4ade80;font-weight:700;font-size:12px;text-transform:uppercase;text-align:right;">Confirmed</td></tr>
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Experience</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-weight:600;font-size:13px;text-align:right;">${escapeHtml(experienceLabel)}</td></tr>
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Service</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-weight:600;font-size:13px;text-align:right;">${safeService} (${safeDuration})</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Requested Date &amp; Time</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#B11226;font-family:monospace;font-weight:700;font-size:13px;text-align:right;">${safeDate} at ${safeTime}</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Appointment Date &amp; Time</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#B11226;font-family:monospace;font-weight:700;font-size:13px;text-align:right;">${safeDate} at ${safeTime}</td></tr>
           ${
             booking.experience === "mobile"
               ? `<tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Dispatch Address</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-size:13px;text-align:right;">${safeAddress}</td></tr>`
@@ -170,7 +171,7 @@ export async function sendBookingEmails(
         </table>
 
         <p style="margin:0 0 8px 0;font-size:12px;line-height:1.5;color:#A1A1A1;">
-          Need to adjust your request or share additional notes? Reply directly to this email or contact <span style="color:#ffffff;">${safeBarberEmail}</span>.
+          Need to change your appointment or share additional notes? Reply directly to this email or contact <span style="color:#ffffff;">${safeBarberEmail}</span>.
         </p>
         <p style="margin:0;font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#666666;">
           COSTA MESA • LONG BEACH • CALIFORNIA
@@ -180,19 +181,19 @@ export async function sendBookingEmails(
   `;
 
   const customerText = [
-    `BOOKING REQUEST RECEIPT - TARASCO BARBER SHOP`,
+    `APPOINTMENT CONFIRMED - TARASCO BARBER SHOP`,
     ``,
     `Hi ${booking.full_name},`,
-    `Your appointment request has been received and is currently PENDING CONFIRMATION.`,
+    `Your appointment is confirmed.`,
     ``,
     `Reference ID: ${booking.id}`,
     `Experience: ${experienceLabel}`,
     `Service: ${booking.service_name} (${serviceDuration})`,
-    `Requested Date & Time: ${booking.booking_date} at ${booking.booking_time}`,
+    `Appointment Date & Time: ${booking.booking_date} at ${booking.booking_time} PT`,
     booking.experience === "mobile" ? `Dispatch Address: ${fullAddress}` : `Location: Private Barber Studio`,
     `Estimated Total: $${booking.total_price}`,
     ``,
-    `Appointments remain pending until manually confirmed. If you have questions, reply directly to this email (${barberEmail}).`,
+    `If you have questions, reply directly to this email (${barberEmail}).`,
   ].join("\n");
 
   const [barberResult, customerResult] = await Promise.allSettled([
@@ -200,18 +201,18 @@ export async function sendBookingEmails(
       from: fromEmail,
       to: [barberEmail],
       replyTo: booking.email,
-      subject: `New Booking Request: ${booking.service_name} — ${booking.booking_date} at ${booking.booking_time}`,
+      subject: `Confirmed appointment: ${booking.service_name} — ${booking.booking_date} at ${booking.booking_time} PT`,
       html: barberHtml,
       text: barberText,
-    }),
+    }, { idempotencyKey: `booking/${booking.id}/barber` }),
     resend.emails.send({
       from: fromEmail,
       to: [booking.email],
       replyTo: barberEmail,
-      subject: `Booking Request Received (${booking.id}) — Tarasco Barber Shop`,
+      subject: `Appointment confirmed (${booking.id}) — Tarasco Barber Shop`,
       html: customerHtml,
       text: customerText,
-    }),
+    }, { idempotencyKey: `booking/${booking.id}/customer` }),
   ]);
 
   let barberEmailSent = false;

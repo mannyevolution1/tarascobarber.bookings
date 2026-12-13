@@ -21,6 +21,7 @@ export default function Admin() {
   // Dashboard & State
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [emailReady, setEmailReady] = useState<boolean | null>(null);
   const [dashboardError, setDashboardError] = useState("");
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
 
@@ -40,6 +41,7 @@ export default function Admin() {
         if (active) {
           setSupabaseConfigured(Boolean(data.supabaseConfigured));
           setNeedsSetup(Boolean(data.needsSetup));
+          setEmailReady(Boolean(data.emailConfigured));
           setSchemaIssue(typeof data.schemaIssue === "string" ? data.schemaIssue : "");
         }
       } catch {
@@ -475,6 +477,11 @@ export default function Admin() {
           </div>
         )}
 
+        <p className="text-sm text-white/70 mb-6">
+          Studio and mobile appointments confirm automatically. Mobile visits reserve 30 minutes on each side for travel.
+          {emailReady === false && <span className="block text-amber-400 mt-2">Email alerts are off. Check the Resend key and both email addresses in Vercel.</span>}
+        </p>
+
         {/* Analytics Highlights / Metrics */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
           <div className="bg-[#0B0B0B] border border-white/5 p-5">
@@ -620,6 +627,12 @@ export default function Admin() {
                               {booking.date} at {booking.time}
                             </span>
                           </p>
+
+                          {typeof booking.barberEmailSent === "boolean" && (
+                            <p className="text-xs text-white/60">
+                              Barber email {booking.barberEmailSent ? "sent" : "not sent"} · Customer email {booking.customerEmailSent ? "sent" : "not sent"}
+                            </p>
+                          )}
 
                           {booking.address && (
                             <p className="text-xs text-white/60">

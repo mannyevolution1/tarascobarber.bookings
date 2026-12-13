@@ -142,6 +142,8 @@ export const BUSINESS_HOURS: BusinessDayHours[] = [
 export type ExperienceType = "studio" | "mobile";
 
 export interface Booking {
+  barberEmailSent?: boolean;
+  customerEmailSent?: boolean;
   id: string;
   experience: ExperienceType;
   serviceId: string;
