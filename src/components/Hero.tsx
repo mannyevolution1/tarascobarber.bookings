@@ -1,3 +1,4 @@
+import { useBusinessSettings } from "../hooks/useBusinessSettings";
 import * as React from "react";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
@@ -6,6 +7,7 @@ import { useRouter } from "./Router";
 import BarberPole from "./BarberPole";
 
 export default function Hero() {
+  const settings = useBusinessSettings();
   const { navigate } = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -219,11 +221,14 @@ export default function Hero() {
                 <Store className="w-9 h-9 sm:w-11 sm:h-11" />
               </div>
               
-              <h4 className="text-lg sm:text-xl font-anton tracking-wider text-white uppercase mb-2 group-hover:text-[#B11226] transition-colors">
+              <h4 className="text-lg sm:text-xl font-anton tracking-wider text-white uppercase mb-1 group-hover:text-[#B11226] transition-colors">
                 In-Studio
               </h4>
-              <p className="text-xs sm:text-sm text-[#A1A1A1] font-light max-w-[240px] leading-relaxed">
-                Visit my professional studio in Costa Mesa.
+              <p className="text-[11px] uppercase tracking-[0.18em] text-[#B11226]/90 font-medium mb-2">
+                En mi ubicación
+              </p>
+              <p className="text-xs sm:text-sm text-[#A1A1A1] font-light max-w-[250px] leading-relaxed">
+                {settings.weekdayStudioLocation} (Mon–Fri) · {settings.weekendStudioLocation} (Sat–Sun).
               </p>
             </div>
 
@@ -256,11 +261,14 @@ export default function Hero() {
                 <Car className="w-9 h-9 sm:w-11 sm:h-11" />
               </div>
 
-              <h4 className="text-lg sm:text-xl font-anton tracking-wider text-white uppercase mb-2 group-hover:text-[#B11226] transition-colors">
+              <h4 className="text-lg sm:text-xl font-anton tracking-wider text-white uppercase mb-1 group-hover:text-[#B11226] transition-colors">
                 Mobile Service
               </h4>
-              <p className="text-xs sm:text-sm text-[#A1A1A1] font-light max-w-[240px] leading-relaxed">
-                I'll come to your home, office, or event.
+              <p className="text-[11px] uppercase tracking-[0.18em] text-[#B11226]/90 font-medium mb-2">
+                A domicilio
+              </p>
+              <p className="text-xs sm:text-sm text-[#A1A1A1] font-light max-w-[250px] leading-relaxed">
+                Orange County, Whittier, Norwalk, Long Beach &amp; surrounding areas.
               </p>
             </div>
 
@@ -285,13 +293,15 @@ export default function Hero() {
           <span>Precision Beard Architecture</span>
         </div>
         <div className="flex flex-wrap justify-center gap-3 sm:gap-4 font-mono">
-          <span>Costa Mesa</span>
-          <span>•</span>
           <span>Long Beach</span>
           <span>•</span>
-          <span>Lakewood</span>
+          <span>Costa Mesa</span>
           <span>•</span>
-          <span className="text-[#B11226]">Downey</span>
+          <span>Orange County</span>
+          <span>•</span>
+          <span>Whittier</span>
+          <span>•</span>
+          <span className="text-[#B11226]">Norwalk</span>
         </div>
       </div>
 

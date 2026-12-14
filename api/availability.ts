@@ -1,3 +1,4 @@
+import { getActiveBusinessSettings } from "./_lib/settings.js";
 import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 import { getSupabaseAdmin } from "./_lib/supabase.js";
 import { getActiveServices } from "./_lib/servicesCatalog.js";
@@ -17,13 +18,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
   try {
     const db = getSupabaseAdmin();
-    const service = (await getActiveServices(db)).find(s => s.id === serviceId);
+    const [services, settings] = await Promise.all([getActiveServices(db), getActiveBusinessSettings(db)]);
+    const service = services.find(s => s.id === serviceId);
     if (!service) return res.status(400).json({ error: "Choose another service." });
     const { data, error } = await db.from("bookings")
-      .select("booking_time,experience,scheduled_minutes")
-      .eq("booking_date", date).eq("status", "approved");
+      .select("booking_time,experience,scheduled_minutes,travel_buffer_snapshot")
+      .eq("booking_date", date).in("status", ["pending", "approved", "completed"]);
     if (error || !data) throw new Error("Schedule unavailable");
-    return res.status(200).json({ times: availableTimes(date, experience, service.durationMin, data) });
+    return res.status(200).json({ times: availableTimes(date, experience, service.durationMin, data, new Date(), settings) });
   } catch {
     return res.status(503).json({ error: "Unable to check the schedule. Please try again." });
   }

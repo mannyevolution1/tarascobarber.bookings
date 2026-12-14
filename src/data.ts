@@ -1,3 +1,5 @@
+import type { BookingStatus, ExperienceType } from "./types/business";
+
 export interface Service {
   id: string;
   name: string;
@@ -91,13 +93,16 @@ export const SERVICES: Service[] = [
 ];
 
 export const SERVICE_AREAS: string[] = [
-  "Costa Mesa",
+  "Orange County, CA",
+  "Whittier, CA",
+  "Norwalk, CA",
+  "Long Beach, CA",
+  "Costa Mesa, CA",
   "East Long Beach",
   "North Long Beach",
   "Downtown Long Beach",
   "Lakewood",
   "Bellflower",
-  "Norwalk",
   "Cerritos",
   "Downey",
   "Surrounding Areas",
@@ -118,6 +123,7 @@ export const POLICIES: Policy[] = [
 
 export interface BusinessDayHours {
   label: string;
+  location: string;
   hours: string;
   unavailableSlots?: string;
 }
@@ -125,25 +131,26 @@ export interface BusinessDayHours {
 export const BUSINESS_HOURS: BusinessDayHours[] = [
   {
     label: "Monday–Friday",
+    location: "Long Beach, California (In-Studio)",
     hours: "3:00 PM–8:00 PM",
   },
   {
     label: "Saturday",
+    location: "Costa Mesa, California (Weekend Studio)",
     hours: "10:00 AM–8:00 PM",
     unavailableSlots: "Unavailable: 3:00 PM–5:00 PM",
   },
   {
     label: "Sunday",
+    location: "Costa Mesa, California (Weekend Studio)",
     hours: "10:00 AM–8:00 PM",
     unavailableSlots: "Unavailable: 3:00 PM–5:00 PM",
   },
 ];
 
-export type ExperienceType = "studio" | "mobile";
+export type { ExperienceType };
 
 export interface Booking {
-  barberEmailSent?: boolean;
-  customerEmailSent?: boolean;
   id: string;
   experience: ExperienceType;
   serviceId: string;
@@ -154,11 +161,30 @@ export interface Booking {
   phone: string;
   email: string;
   notes?: string;
+  privateNotes?: string;
   address?: string;
   city?: string;
   zipCode?: string;
+  serviceLocation?: string;
+  serviceCity?: string;
+  customerId?: string;
+  rescheduledFrom?: string;
   createdAt: string;
-  status: "pending" | "approved" | "declined";
+  status: BookingStatus;
+  barberEmailSent?: boolean;
+  customerEmailSent?: boolean;
   totalPrice: number;
   travelFee: number;
+}
+
+export function getStudioLocationLabelForDate(
+  dateIso: string,
+  weekdayLoc = "Long Beach, California",
+  weekendLoc = "Costa Mesa, California"
+): string {
+  if (!dateIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
+    return `${weekdayLoc} (Mon–Fri) · ${weekendLoc} (Sat–Sun)`;
+  }
+  const day = new Date(`${dateIso}T12:00:00Z`).getUTCDay();
+  return day === 0 || day === 6 ? weekendLoc : weekdayLoc;
 }

@@ -99,9 +99,12 @@ export default function Services() {
             className="bg-[#0B0B0B] border border-white/5 py-6 sm:py-8 px-4 sm:px-6 flex items-center justify-center gap-3 transition-all duration-300 hover:border-[#B11226]/30 group select-none"
           >
             <Store className="w-5 h-5 md:w-6 md:h-6 text-[#B11226] group-hover:scale-110 transition-transform duration-300" />
-            <h3 className="text-xs sm:text-sm md:text-base lg:text-lg font-anton tracking-widest text-white uppercase">
-              In-Studio
-            </h3>
+            <div>
+              <h3 className="text-xs sm:text-sm md:text-base lg:text-lg font-anton tracking-widest text-white uppercase leading-tight">
+                In-Studio
+              </h3>
+              <p className="text-[10px] text-white/50 tracking-wider">En mi ubicación</p>
+            </div>
           </motion.div>
 
           <motion.div
@@ -112,9 +115,12 @@ export default function Services() {
             className="bg-[#0B0B0B] border border-white/5 py-6 sm:py-8 px-4 sm:px-6 flex items-center justify-center gap-3 transition-all duration-300 hover:border-[#B11226]/30 group select-none"
           >
             <Car className="w-5 h-5 md:w-6 md:h-6 text-[#B11226] group-hover:scale-110 transition-transform duration-300" />
-            <h3 className="text-xs sm:text-sm md:text-base lg:text-lg font-anton tracking-widest text-white uppercase">
-              Mobile Service
-            </h3>
+            <div>
+              <h3 className="text-xs sm:text-sm md:text-base lg:text-lg font-anton tracking-widest text-white uppercase leading-tight">
+                Mobile Service
+              </h3>
+              <p className="text-[10px] text-white/50 tracking-wider">A domicilio</p>
+            </div>
           </motion.div>
         </div>
 

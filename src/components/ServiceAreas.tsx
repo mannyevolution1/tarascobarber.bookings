@@ -2,12 +2,13 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { Map, MapPin, Compass, Search, HelpCircle } from "lucide-react";
 import { Link } from "./Router";
-import { SERVICE_AREAS } from "../data";
+import { useBusinessSettings } from "../hooks/useBusinessSettings";
 
 export default function ServiceAreas() {
   const [searchQuery, setSearchQuery] = useState("");
+  const settings = useBusinessSettings();
 
-  const filteredAreas = SERVICE_AREAS.filter((area) =>
+  const filteredAreas = settings.mobileServiceAreas.filter((area) =>
     area.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
@@ -23,25 +24,26 @@ export default function ServiceAreas() {
             className="inline-flex items-center gap-2 mb-4 text-[#B11226] text-xs uppercase tracking-[0.25em]"
           >
             <Compass className="w-4 h-4" />
-            <span>Coverage</span>
+            <span>Coverage &amp; Studio Hubs</span>
           </motion.div>
-          
+
           <motion.h2
             initial={{ opacity: 0, y: 15 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="text-4xl sm:text-5xl md:text-6xl font-anton text-white uppercase tracking-wider"
           >
-            Mobile Service Areas
+            Service Locations
           </motion.h2>
-          
+
           <motion.p
             initial={{ opacity: 0, y: 15 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="text-[#A1A1A1] max-w-xl mx-auto mt-4 text-sm sm:text-base font-light"
           >
-            Professional mobile barbering brought directly to your home, workspace, or hotel. Serving prime cities and adjacent neighborhoods.
+            In-studio appointments in {settings.weekdayStudioLocation} (Mon–Fri) and{" "}
+            {settings.weekendStudioLocation} (Sat–Sun), plus mobile barber service across Orange County, Whittier, Norwalk, Long Beach, and surrounding cities.
           </motion.p>
         </div>
 
@@ -70,9 +72,16 @@ export default function ServiceAreas() {
               </div>
             </div>
 
-            <div className="p-4 bg-[#111111]/40 border border-white/5 text-[11px] text-[#A1A1A1] font-light leading-relaxed">
-              <span className="font-bold text-white block mb-1">Standard Dispatch</span>
-              Dispatches leave from Central Costa Mesa / Long Beach, guaranteeing pristine punctuality.
+            <div className="space-y-3">
+              <div className="p-4 bg-[#111111]/40 border border-white/5 text-[11px] text-[#A1A1A1] font-light leading-relaxed">
+                <span className="font-bold text-white block mb-1">In-Studio Schedule</span>
+                <p>Mon–Fri ({settings.weekdayHoursLabel}): {settings.weekdayStudioLocation}</p>
+                <p>Sat–Sun ({settings.weekendHoursLabel}): {settings.weekendStudioLocation}</p>
+              </div>
+              <div className="p-4 bg-[#111111]/40 border border-white/5 text-[11px] text-[#A1A1A1] font-light leading-relaxed">
+                <span className="font-bold text-white block mb-1">Mobile Travel Buffer</span>
+                Every mobile session includes a dedicated {settings.mobileTravelBufferMin}-minute travel buffer before and after your appointment for punctual arrival.
+              </div>
             </div>
           </div>
 
@@ -86,7 +95,7 @@ export default function ServiceAreas() {
                     initial={{ opacity: 0, y: 10 }}
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true }}
-                    transition={{ delay: idx * 0.05 }}
+                    transition={{ delay: idx * 0.04 }}
                     className="flex items-center gap-4 p-4 bg-[#0B0B0B] border border-white/5 hover:border-white/10 transition-colors group"
                   >
                     <div className="p-2.5 bg-[#111111] group-hover:bg-[#B11226]/10 text-white/40 group-hover:text-[#B11226] border border-white/5 transition-colors">
@@ -97,7 +106,7 @@ export default function ServiceAreas() {
                         {area}
                       </h4>
                       <p className="text-[10px] text-white/40 font-mono tracking-wider uppercase">
-                        {area === "Surrounding Areas" ? "Custom Distance" : "Primary Service Zone"}
+                        {area === "Surrounding Areas" ? "Custom Distance" : "Mobile Coverage Zone"}
                       </p>
                     </div>
                   </motion.div>

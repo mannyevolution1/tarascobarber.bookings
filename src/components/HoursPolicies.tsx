@@ -1,11 +1,36 @@
 import { motion } from "motion/react";
-import { Clock, Info, ShieldAlert, ArrowRight } from "lucide-react";
+import { Clock, Info, ShieldAlert, ArrowRight, MapPin } from "lucide-react";
 import { Link } from "./Router";
-import { BUSINESS_HOURS, POLICIES } from "../data";
+import { POLICIES } from "../data";
+import { AcceptedPaymentsSection } from "./PaymentLogos";
+import { useBusinessSettings } from "../hooks/useBusinessSettings";
 
 export default function HoursPolicies() {
+  const settings = useBusinessSettings();
+
+  const hoursRows = [
+    {
+      label: "Monday–Friday",
+      hours: settings.weekdayHoursLabel,
+      location: `${settings.weekdayStudioLocation} (In-Studio) & Mobile`,
+      unavailableSlots: undefined,
+    },
+    {
+      label: "Saturday",
+      hours: settings.weekendHoursLabel,
+      location: `${settings.weekendStudioLocation} (Weekend Studio) & Mobile`,
+      unavailableSlots: settings.weekendUnavailableLabel,
+    },
+    {
+      label: "Sunday",
+      hours: settings.weekendHoursLabel,
+      location: `${settings.weekendStudioLocation} (Weekend Studio) & Mobile`,
+      unavailableSlots: settings.weekendUnavailableLabel,
+    },
+  ];
+
   return (
-    <div className="min-h-[calc(100vh-80px)] bg-[#050505] py-16 px-4 md:py-24">
+    <div className="min-h-[calc(100vh-80px)] bg-[#050505] py-16 px-4 md:py-24 overflow-x-clip">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="text-center mb-16 md:mb-20">
@@ -16,25 +41,25 @@ export default function HoursPolicies() {
             className="inline-flex items-center gap-2 mb-4 text-[#B11226] text-xs uppercase tracking-[0.25em]"
           >
             <Clock className="w-4 h-4" />
-            <span>Guidelines & Timing</span>
+            <span>Guidelines &amp; Timing</span>
           </motion.div>
-          
+
           <motion.h2
             initial={{ opacity: 0, y: 15 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="text-4xl sm:text-5xl md:text-6xl font-anton text-white uppercase tracking-wider"
           >
-            Hours & Policies
+            Hours &amp; Policies
           </motion.h2>
-          
+
           <motion.p
             initial={{ opacity: 0, y: 15 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="text-[#A1A1A1] max-w-xl mx-auto mt-4 text-sm sm:text-base font-light"
           >
-            My schedule is structured to offer maximum dedication to each appointment. Kindly read through the booking guidelines below.
+            My schedule is structured to offer maximum dedication to each appointment. Kindly read through the booking guidelines and studio locations below.
           </motion.p>
         </div>
 
@@ -50,15 +75,24 @@ export default function HoursPolicies() {
             <div>
               <h3 className="text-2xl font-bold text-white mb-8 pb-4 border-b border-white/5 tracking-tight flex items-center gap-3">
                 <span className="w-1.5 h-6 bg-[#B11226]" />
-                Operating Hours
+                Operating Hours &amp; Locations
               </h3>
 
               <div className="space-y-6">
-                {BUSINESS_HOURS.map((b) => (
-                  <div key={b.label} className="group p-4 bg-[#0B0B0B] border border-white/5 hover:border-white/10 transition-colors">
+                {hoursRows.map((b) => (
+                  <div
+                    key={b.label}
+                    className="group p-4 bg-[#0B0B0B] border border-white/5 hover:border-white/10 transition-colors"
+                  >
                     <div className="flex justify-between items-center mb-1.5">
                       <span className="font-bold text-white tracking-wide">{b.label}</span>
-                      <span className="font-mono text-sm font-semibold text-[#B11226]">{b.hours}</span>
+                      <span className="font-mono text-sm font-semibold text-[#B11226]">
+                        {b.hours}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs text-white/75 mb-1">
+                      <MapPin className="w-3.5 h-3.5 text-[#B11226]" />
+                      <span>{b.location}</span>
                     </div>
                     {b.unavailableSlots && (
                       <span className="block text-[10px] text-white/40 uppercase tracking-wider font-mono font-medium">
@@ -126,11 +160,16 @@ export default function HoursPolicies() {
                   Rescheduling Terms
                 </h4>
                 <p className="text-[11px] text-[#A1A1A1] font-light leading-normal">
-                  If you need to cancel or postpone your slot, please let me know at least 12 hours prior to reservation. This respect ensures standard coverage.
+                  If you need to cancel or postpone your slot, please let me know at least 12 hours prior to reservation. Payment is collected directly at the time of service.
                 </p>
               </div>
             </div>
           </motion.div>
+        </div>
+
+        {/* Informational Accepted Payments Showcase */}
+        <div className="max-w-5xl mx-auto mt-14">
+          <AcceptedPaymentsSection />
         </div>
       </div>
     </div>

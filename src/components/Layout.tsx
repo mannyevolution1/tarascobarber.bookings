@@ -116,7 +116,7 @@ export default function Layout({ children }: LayoutProps) {
             </button>
             <div className="text-center">
               <p className="text-[10px] text-white/30 font-mono uppercase tracking-widest">
-                Costa Mesa • Long Beach • CA
+                Long Beach • Costa Mesa • Orange County • CA
               </p>
             </div>
           </div>

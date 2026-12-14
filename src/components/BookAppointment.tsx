@@ -1,25 +1,54 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { 
-  Compass, Scissors, Calendar as CalendarIcon, Clock, 
-  User, CheckCircle, ArrowRight, ArrowLeft, MapPin, 
-  DollarSign, Sparkles, AlertCircle 
+import {
+  Compass,
+  Scissors,
+  Calendar as CalendarIcon,
+  Clock,
+  User,
+  CheckCircle,
+  ArrowRight,
+  ArrowLeft,
+  MapPin,
+  DollarSign,
+  Sparkles,
+  AlertCircle,
+  Check,
 } from "lucide-react";
-import { SERVICES, SERVICE_AREAS, Service, Booking, ExperienceType } from "../data";
+import {
+  SERVICES,
+  Service,
+  Booking,
+  ExperienceType,
+  getStudioLocationLabelForDate,
+} from "../data";
+import { AcceptedPaymentsSection } from "./PaymentLogos";
+import { useBusinessSettings } from "../hooks/useBusinessSettings";
+
+function formatMinToTimeStr(totalMinutes: number): string {
+  const hrs24 = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  const period = hrs24 >= 12 ? "PM" : "AM";
+  let hrs12 = hrs24 % 12;
+  if (hrs12 === 0) hrs12 = 12;
+  return `${hrs12}:${String(mins).padStart(2, "0")} ${period}`;
+}
 
 export default function BookAppointment() {
+  const settings = useBusinessSettings();
+
   const [step, setStep] = useState(1);
   const [experience, setExperience] = useState<ExperienceType | "">("");
   const [serviceId, setServiceId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string>("");
-  
+
   // Customer Info
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [notes, setNotes] = useState("");
-  
+
   // Mobile Specifics
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
@@ -55,19 +84,16 @@ export default function BookAppointment() {
     if (preselectedExp) {
       setExperience(preselectedExp as ExperienceType);
       sessionStorage.removeItem("preselected_experience");
-      setStep(2); // advance to services
+      setStep(2);
     }
 
     const preselectedSvc = sessionStorage.getItem("preselected_service");
     if (preselectedSvc) {
       setServiceId(preselectedSvc);
       sessionStorage.removeItem("preselected_service");
-      
-      // If experience was already selected or we set a default, advance to date
       if (experience) {
         setStep(3);
       } else {
-        // Go to Step 1 to select experience first
         setStep(1);
       }
     }
@@ -97,60 +123,113 @@ export default function BookAppointment() {
     };
   }, []);
 
-  const selectedService = services.find(s => s.id === serviceId);
+  const selectedService = services.find((s) => s.id === serviceId);
 
-  const [timeSlots, setTimeSlots] = useState<string[]>([]);
-  const [checkingTimes, setCheckingTimes] = useState(false);
-  const [timeError, setTimeError] = useState("");
-  const [refresh, setRefresh] = useState(0);
+  const [unavailableSlots, setUnavailableSlots] = useState<Record<string, string>>({});
+  const [dateBlockedReason, setDateBlockedReason] = useState<string | null>(null);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
+
+  const pacificTodayIso = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
   useEffect(() => {
-    if (step !== 4 || !selectedDate || !experience || !serviceId) return;
-    const controller = new AbortController();
-    setTimeSlots([]);
-    setTimeError("");
-    setCheckingTimes(true);
-    const query = new URLSearchParams({ date: selectedDate, experience, serviceId });
-    async function checkSchedule() {
+    if (!selectedDate || step !== 4) return;
+    let active = true;
+    const loadAvailability = async () => {
+      setLoadingAvailability(true);
       try {
-        const response = await fetch("/api/availability?" + query, { signal: controller.signal, cache: "no-store" });
-        const data = await response.json();
-        if (controller.signal.aborted) return;
-        if (!response.ok || !Array.isArray(data.times)) {
-          setTimeError(data.error || "Unable to check availability. Please try again.");
-          return;
+        const params = new URLSearchParams({
+          availability: "1",
+          date: selectedDate,
+          experience: experience || "studio",
+          serviceId: serviceId || "",
+        });
+        const res = await fetch(`/api/bookings?${params.toString()}`);
+        if (!res.ok) throw new Error("Availability unavailable");
+        const data = await res.json();
+        if (!Array.isArray(data.slots)) throw new Error("Invalid availability");
+        if (active) {
+          const map: Record<string, string> = {};
+          for (const slot of data.slots) {
+            if (!slot.available) {
+              map[slot.time] = slot.reason || "Unavailable";
+            }
+          }
+          setUnavailableSlots(map);
+          setDateBlockedReason(
+            typeof data.dateBlockedReason === "string" ? data.dateBlockedReason : null
+          );
+          const open = new Set(data.slots.filter((slot: { available: boolean }) => slot.available)
+            .map((slot: { time: string }) => slot.time));
+          setSelectedTime(current => open.has(current) ? current : "");
         }
-        setTimeSlots(data.times);
-        setSelectedTime(previous => data.times.includes(previous) ? previous : "");
       } catch {
-        if (!controller.signal.aborted) setTimeError("Unable to check availability. Please try again.");
+        if (active) {
+          setDateBlockedReason("Unable to check availability. Go back and reselect the date to retry.");
+          setSelectedTime("");
+        }
       } finally {
-        if (!controller.signal.aborted) setCheckingTimes(false);
+        if (active) setLoadingAvailability(false);
+      }
+    };
+    loadAvailability();
+    return () => {
+      active = false;
+    };
+  }, [selectedDate, experience, serviceId, step]);
+
+  const getAvailableTimeSlots = (dateString: string) => {
+    if (!dateString) return [];
+    const date = new Date(`${dateString}T12:00:00Z`);
+    const day = date.getUTCDay();
+    const isWeekend = day === 0 || day === 6;
+    const blocks = isWeekend ? settings.weekendBlocks : settings.weekdayBlocks;
+
+    const slots: string[] = [];
+    for (const block of blocks) {
+      for (let m = block.startMin; m < block.endMin; m += 30) {
+        slots.push(formatMinToTimeStr(m));
       }
     }
-    checkSchedule();
-    return () => controller.abort();
-  }, [step, selectedDate, experience, serviceId, refresh]);
+    return slots;
+  };
 
-  // Calculate pricing breakdown
+  const timeSlots = getAvailableTimeSlots(selectedDate);
+
+  // Auto-resolved appointment location
+  const resolvedLocationDisplay =
+    experience === "mobile"
+      ? address && city && zipCode
+        ? `${address}, ${city}, ${zipCode}`
+        : city || "Mobile Service — Your Location (A domicilio)"
+      : getStudioLocationLabelForDate(
+          selectedDate,
+          settings.weekdayStudioLocation,
+          settings.weekendStudioLocation
+        );
+
   const getPricing = () => {
     if (!selectedService) return { travelFee: 0, total: 0 };
     if (experience === "studio") {
       return {
         travelFee: 0,
-        total: selectedService.priceComeToMe
+        total: selectedService.priceComeToMe,
       };
     } else {
-      const travelFee = selectedService.priceMobile - selectedService.priceComeToMe;
+      const travelFee = Math.max(0, selectedService.priceMobile - selectedService.priceComeToMe);
       return {
         travelFee,
-        total: selectedService.priceMobile
+        total: selectedService.priceMobile,
       };
     }
   };
 
   const { travelFee, total } = getPricing();
 
-  // Validate form steps
   const validateStep = () => {
     const errors: string[] = [];
     if (step === 1 && !experience) {
@@ -159,10 +238,22 @@ export default function BookAppointment() {
     if (step === 2 && !serviceId) {
       errors.push("Please select a barbering service.");
     }
-    if (step === 3 && !selectedDate) {
-      errors.push("Please select a reservation date.");
+    if (step === 3) {
+      if (!selectedDate) {
+        errors.push("Please select a reservation date.");
+      } else {
+        if (settings.blockedDates.includes(selectedDate)) {
+          errors.push("The selected date is blocked. Please choose another day.");
+        }
+        const vac = settings.vacationRanges.find(
+          (v) => selectedDate >= v.startDate && selectedDate <= v.endDate
+        );
+        if (vac) {
+          errors.push(`Unavailable (${vac.label}). Please choose another date.`);
+        }
+      }
     }
-    if (step === 4 && (checkingTimes || !selectedTime || !timeSlots.includes(selectedTime))) {
+    if (step === 4 && (loadingAvailability || dateBlockedReason || !selectedTime || unavailableSlots[selectedTime])) {
       errors.push("Please select an available time slot.");
     }
     if (step === 5) {
@@ -181,18 +272,17 @@ export default function BookAppointment() {
 
   const handleNext = () => {
     if (validateStep()) {
-      setStep(prev => prev + 1);
+      setStep((prev) => prev + 1);
     }
   };
 
   const handleBack = () => {
     setFormErrors([]);
-    setStep(prev => prev - 1);
+    setStep((prev) => prev - 1);
   };
 
   const handleBookSubmit = async () => {
     if (isSubmitting) return;
-    if (!validateStep()) return;
 
     setIsSubmitting(true);
     setFormErrors([]);
@@ -221,7 +311,6 @@ export default function BookAppointment() {
 
       let data: {
         success?: boolean;
-        slotUnavailable?: boolean;
         booking?: Booking;
         error?: string;
         errors?: string[];
@@ -243,17 +332,13 @@ export default function BookAppointment() {
           Array.isArray(data.errors) && data.errors.length > 0
             ? data.errors
             : [data.error || "Unable to save your booking request. Please try again."];
-        if (data.slotUnavailable) {
-          setSelectedTime("");
-          setStep(4);
-        }
         setFormErrors(serverErrors);
         return;
       }
 
       setSubmittedBooking(data.booking);
       setEmailNotification(data.emailNotification ?? null);
-      setStep(7); // Confirmation step ONLY after database persistence succeeds
+      setStep(7);
     } catch {
       setFormErrors([
         "Network error while submitting your booking. Please check your connection and try again.",
@@ -264,12 +349,28 @@ export default function BookAppointment() {
   };
 
   const stepsList = [
-    "Experience", "Service", "Date", "Time", "Details", "Review", "Confirm"
+    "Experience",
+    "Service",
+    "Date",
+    "Time",
+    "Details",
+    "Review",
+    "Confirm",
   ];
 
   return (
     <div className="min-h-[calc(100vh-80px)] bg-[#050505] py-12 px-4 md:py-20 flex flex-col justify-center">
       <div className="max-w-3xl mx-auto w-full">
+        {/* Bilingual Page Heading */}
+        <div className="text-center mb-8">
+          <h2 className="text-3xl sm:text-4xl font-anton text-white uppercase tracking-wider leading-none">
+            BOOK APPOINTMENT
+          </h2>
+          <p className="text-xs sm:text-sm text-[#A1A1A1] tracking-[0.18em] uppercase mt-1.5 font-light">
+            Reservar cita
+          </p>
+        </div>
+
         {/* Progress Tracker */}
         {step < 7 && (
           <div className="mb-10">
@@ -277,15 +378,14 @@ export default function BookAppointment() {
               <span className="text-[10px] uppercase tracking-widest text-[#B11226] font-mono font-bold">
                 Step {step} of 6: {stepsList[step - 1]}
               </span>
-              <span className="text-[10px] uppercase tracking-widest text-white/40 font-mono">
-                Progress {Math.round(((step - 1) / 6) * 100)}%
+              <span className="text-[10px] uppercase tracking-widest text-white/40 font-mono tabular-nums">
+                Progress {Math.round(((step - 1) / 5) * 100)}%
               </span>
             </div>
-            
-            {/* Visual Indicator Line */}
+
             <div className="h-[2px] bg-white/5 w-full relative">
-              <div 
-                className="absolute top-0 left-0 h-full bg-[#B11226] transition-all duration-500 ease-out" 
+              <div
+                className="absolute top-0 left-0 h-full bg-[#B11226] transition-all duration-500 ease-out"
                 style={{ width: `${((step - 1) / 5) * 100}%` }}
               />
             </div>
@@ -294,10 +394,8 @@ export default function BookAppointment() {
 
         {/* Form Container */}
         <div className="bg-[#0B0B0B] border border-white/5 p-6 sm:p-10 relative overflow-hidden">
-          {/* Subtle Accent Glow */}
           <div className="absolute top-0 left-0 w-full h-[3px] bg-[#B11226]" />
 
-          {/* Form Errors Notification */}
           {formErrors.length > 0 && (
             <div className="mb-8 p-4 bg-[#B11226]/10 border border-[#B11226]/30 flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-[#B11226] shrink-0 mt-0.5" />
@@ -320,54 +418,85 @@ export default function BookAppointment() {
                 className="space-y-6"
               >
                 <div>
-                  <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2">
+                  <h3 className="text-2xl font-bold text-white flex items-center gap-2">
                     <Compass className="w-6 h-6 text-[#B11226]" />
-                    Choose Your Experience Style
+                    Choose Your Experience
                   </h3>
-                  <p className="text-sm text-[#A1A1A1] font-light">
+                  <p className="text-xs uppercase tracking-[0.18em] text-[#B11226]/90 mt-1">
+                    Elige tu experiencia
+                  </p>
+                  <p className="text-sm text-[#A1A1A1] font-light mt-2">
                     Select where you would prefer to receive your barbering service.
                   </p>
                 </div>
 
-                <div className="grid md:grid-cols-2 gap-6 pt-4">
+                <div className="grid md:grid-cols-2 gap-6 pt-2">
                   {/* Option Studio */}
                   <button
+                    type="button"
                     onClick={() => {
                       setExperience("studio");
                       setFormErrors([]);
                     }}
-                    className={`p-6 border text-left flex flex-col justify-between transition-all duration-300 h-48 ${
-                      experience === "studio" 
-                        ? "border-[#B11226] bg-[#B11226]/5" 
+                    className={`p-6 border text-left flex flex-col justify-between transition-all duration-300 min-h-[210px] ${
+                      experience === "studio"
+                        ? "border-[#B11226] bg-[#B11226]/5"
                         : "border-white/5 bg-[#111111]/40 hover:border-white/15"
                     }`}
                   >
-                    <span className="font-mono text-xs text-white/30 tracking-widest uppercase">01 / PRIVATE STUDIO</span>
+                    <div className="flex items-center justify-between w-full">
+                      <span className="font-mono text-xs text-white/30 tracking-widest uppercase">
+                        01 / STUDIO
+                      </span>
+                      {experience === "studio" && (
+                        <Check className="w-4 h-4 text-[#B11226]" />
+                      )}
+                    </div>
                     <div>
-                      <h4 className="text-lg font-bold text-white mb-1">You Can Come to Me</h4>
+                      <h4 className="text-xl font-anton tracking-wider text-white uppercase">
+                        IN-STUDIO
+                      </h4>
+                      <p className="text-xs text-[#B11226] tracking-wider uppercase font-medium mb-2">
+                        En mi ubicación
+                      </p>
                       <p className="text-xs text-[#A1A1A1] font-light leading-relaxed">
-                        Enjoy private, meticulous cuts and styling inside my physical barber studio setup.
+                        Mon–Fri ({settings.weekdayHoursLabel}): {settings.weekdayStudioLocation}
+                        <br />
+                        Sat–Sun ({settings.weekendHoursLabel}): {settings.weekendStudioLocation}
                       </p>
                     </div>
                   </button>
 
                   {/* Option Mobile */}
                   <button
+                    type="button"
                     onClick={() => {
                       setExperience("mobile");
                       setFormErrors([]);
                     }}
-                    className={`p-6 border text-left flex flex-col justify-between transition-all duration-300 h-48 ${
-                      experience === "mobile" 
-                        ? "border-[#B11226] bg-[#B11226]/5" 
+                    className={`p-6 border text-left flex flex-col justify-between transition-all duration-300 min-h-[210px] ${
+                      experience === "mobile"
+                        ? "border-[#B11226] bg-[#B11226]/5"
                         : "border-white/5 bg-[#111111]/40 hover:border-white/15"
                     }`}
                   >
-                    <span className="font-mono text-xs text-white/30 tracking-widest uppercase">02 / DISPATCH MOBILE</span>
+                    <div className="flex items-center justify-between w-full">
+                      <span className="font-mono text-xs text-white/30 tracking-widest uppercase">
+                        02 / MOBILE
+                      </span>
+                      {experience === "mobile" && (
+                        <Check className="w-4 h-4 text-[#B11226]" />
+                      )}
+                    </div>
                     <div>
-                      <h4 className="text-lg font-bold text-white mb-1">I’ll Come to You</h4>
+                      <h4 className="text-xl font-anton tracking-wider text-white uppercase">
+                        MOBILE SERVICE
+                      </h4>
+                      <p className="text-xs text-[#B11226] tracking-wider uppercase font-medium mb-2">
+                        A domicilio
+                      </p>
                       <p className="text-xs text-[#A1A1A1] font-light leading-relaxed">
-                        A full mobile barber workstation dispatched right to your home, office, or hotel.
+                        Orange County, Whittier, Norwalk, Long Beach &amp; surrounding areas. Includes {settings.mobileTravelBufferMin}-min travel buffer.
                       </p>
                     </div>
                   </button>
@@ -375,7 +504,7 @@ export default function BookAppointment() {
               </motion.div>
             )}
 
-            {/* STEP 2: CHOOSE SERVICE */}
+            {/* STEP 2: SELECT SERVICE */}
             {step === 2 && (
               <motion.div
                 key="step2"
@@ -385,26 +514,30 @@ export default function BookAppointment() {
                 className="space-y-6"
               >
                 <div>
-                  <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2">
+                  <h3 className="text-2xl font-bold text-white flex items-center gap-2">
                     <Scissors className="w-6 h-6 text-[#B11226]" />
-                    Select Barbering Service
+                    SELECT SERVICE
                   </h3>
-                  <p className="text-sm text-[#A1A1A1] font-light">
-                    Choose from the menu of premium haircuts, shaves, and combination packages.
+                  <p className="text-xs uppercase tracking-[0.18em] text-[#B11226]/90 mt-1">
+                    Seleccionar servicio
+                  </p>
+                  <p className="text-sm text-[#A1A1A1] font-light mt-2">
+                    Choose from the menu of haircuts, shaves, and grooming packages.
                   </p>
                 </div>
 
                 <div className="max-h-[350px] overflow-y-auto space-y-3 pr-2 scrollbar-thin">
                   {services.map((s: Service) => (
                     <button
+                      type="button"
                       key={s.id}
                       onClick={() => {
                         setServiceId(s.id);
                         setFormErrors([]);
                       }}
                       className={`w-full p-4 border text-left flex justify-between items-center transition-all duration-300 ${
-                        serviceId === s.id 
-                          ? "border-[#B11226] bg-[#B11226]/5" 
+                        serviceId === s.id
+                          ? "border-[#B11226] bg-[#B11226]/5"
                           : "border-white/5 bg-[#111111]/30 hover:border-white/10"
                       }`}
                     >
@@ -415,11 +548,11 @@ export default function BookAppointment() {
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="block font-mono text-sm font-extrabold text-[#B11226]">
+                        <span className="block font-mono text-sm font-extrabold text-[#B11226] tabular-nums">
                           ${experience === "mobile" ? s.priceMobile : s.priceComeToMe}
                         </span>
                         <span className="text-[9px] text-[#A1A1A1] tracking-wider uppercase">
-                          {experience === "mobile" ? "Mobile starts" : "Studio"}
+                          {experience === "mobile" ? "Mobile · A domicilio" : "In-Studio · En mi ubicación"}
                         </span>
                       </div>
                     </button>
@@ -428,7 +561,7 @@ export default function BookAppointment() {
               </motion.div>
             )}
 
-            {/* STEP 3: CHOOSE DATE */}
+            {/* STEP 3: SELECT DATE */}
             {step === 3 && (
               <motion.div
                 key="step3"
@@ -438,40 +571,59 @@ export default function BookAppointment() {
                 className="space-y-6"
               >
                 <div>
-                  <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2">
+                  <h3 className="text-2xl font-bold text-white flex items-center gap-2">
                     <CalendarIcon className="w-6 h-6 text-[#B11226]" />
-                    Choose Reservation Date
+                    SELECT DATE
                   </h3>
-                  <p className="text-sm text-[#A1A1A1] font-light">
-                    Select a date for your appointment. Weekends and weekdays follow different scheduled blocks.
+                  <p className="text-xs uppercase tracking-[0.18em] text-[#B11226]/90 mt-1">
+                    Seleccionar fecha
+                  </p>
+                  <p className="text-sm text-[#A1A1A1] font-light mt-2">
+                    Select a date for your appointment. Weekday and weekend studio hubs adjust automatically.
                   </p>
                 </div>
 
                 <div className="pt-4 max-w-sm mx-auto">
                   <label className="block text-xs uppercase tracking-widest text-[#A1A1A1] font-mono mb-2">
-                    Available Date
+                    Available Date / Fecha disponible
                   </label>
                   <input
                     type="date"
-                    min={new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Los_Angeles" }).format(new Date())}
+                    min={pacificTodayIso}
                     value={selectedDate}
                     onChange={(e) => {
                       setSelectedDate(e.target.value);
-                      setSelectedTime(""); // reset selected time as slots change
+                      setSelectedTime("");
                       setFormErrors([]);
                     }}
                     className="w-full bg-[#111111] border border-white/10 focus:border-[#B11226] text-white px-4 py-3 outline-none text-sm rounded-none tracking-wide"
                   />
                 </div>
 
-                <div className="p-4 bg-[#111111]/40 border border-white/5 text-[11px] text-[#A1A1A1] leading-relaxed max-w-md mx-auto">
-                  <span className="text-white font-bold block mb-1">Standard Schedule Blocks:</span>
-                  Mon–Fri: 3:00 PM–8:00 PM • Sat/Sun: 10:00 AM–8:00 PM (Unavailable: 3:00 PM–5:00 PM)
+                {selectedDate && (
+                  <div className="p-4 bg-[#111111] border border-[#B11226]/25 text-xs max-w-md mx-auto flex items-start gap-3">
+                    <MapPin className="w-4 h-4 text-[#B11226] shrink-0 mt-0.5" />
+                    <div>
+                      <span className="text-white/50 uppercase tracking-widest text-[10px] font-mono block">
+                        Assigned Location for {selectedDate}
+                      </span>
+                      <span className="text-white font-semibold">{resolvedLocationDisplay}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="p-4 bg-[#111111]/40 border border-white/5 text-[11px] text-[#A1A1A1] leading-relaxed max-w-md mx-auto space-y-1">
+                  <span className="text-white font-bold block mb-1">Schedule &amp; Studio Hubs:</span>
+                  <p>Mon–Fri ({settings.weekdayHoursLabel}): {settings.weekdayStudioLocation}</p>
+                  <p>
+                    Sat–Sun ({settings.weekendHoursLabel}, {settings.weekendUnavailableLabel}):{" "}
+                    {settings.weekendStudioLocation}
+                  </p>
                 </div>
               </motion.div>
             )}
 
-            {/* STEP 4: CHOOSE AVAILABLE TIME */}
+            {/* STEP 4: SELECT TIME */}
             {step === 4 && (
               <motion.div
                 key="step4"
@@ -481,43 +633,59 @@ export default function BookAppointment() {
                 className="space-y-6"
               >
                 <div>
-                  <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2">
+                  <h3 className="text-2xl font-bold text-white flex items-center gap-2">
                     <Clock className="w-6 h-6 text-[#B11226]" />
-                    Choose Available Time
+                    SELECT TIME
                   </h3>
-                  <p className="text-sm text-[#A1A1A1] font-light">
-                    {selectedDate} · Pacific time
-                    {experience === "mobile" && " · We reserve 30 minutes before and after your visit for travel."}
+                  <p className="text-xs uppercase tracking-[0.18em] text-[#B11226]/90 mt-1">
+                    Seleccionar horario
+                  </p>
+                  <p className="text-sm text-[#A1A1A1] font-light mt-2">
+                    {selectedDate} · {resolvedLocationDisplay}.{" "}
+                    {loadingAvailability
+                      ? "Checking live schedule availability..."
+                      : `Includes business hours & ${settings.mobileTravelBufferMin}-minute mobile travel buffers.`}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[300px] overflow-y-auto pr-2 scrollbar-thin pt-4">
-                  <div role="status" className="col-span-full text-sm text-white/75">
-                    {checkingTimes ? "Checking availability…" : timeError ? (
-                      <>{timeError} <button type="button" className="underline" onClick={() => setRefresh(n => n + 1)}>Retry</button></>
-                    ) : !timeSlots.length ? "No times available for this service. Go back to choose another date." : null}
+                {dateBlockedReason ? (
+                  <div className="p-6 border border-[#B11226]/30 bg-[#B11226]/10 text-sm text-white text-center">
+                    {dateBlockedReason}
                   </div>
-                  {timeSlots.map((time) => (
-                    <button
-                      key={time}
-                      onClick={() => {
-                        setSelectedTime(time);
-                        setFormErrors([]);
-                      }}
-                      className={`p-3 text-center border text-xs font-mono font-bold transition-all duration-300 ${
-                        selectedTime === time 
-                          ? "border-[#B11226] bg-[#B11226]/10 text-white" 
-                          : "border-white/5 bg-[#111111]/30 text-white/70 hover:border-white/15 hover:text-white"
-                      }`}
-                    >
-                      {time}
-                    </button>
-                  ))}
-                </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[300px] overflow-y-auto pr-2 scrollbar-thin pt-2">
+                    {timeSlots.map((time) => {
+                      const blockedReason = unavailableSlots[time];
+                      const isBlocked = loadingAvailability || Boolean(blockedReason);
+                      return (
+                        <button
+                          type="button"
+                          key={time}
+                          disabled={isBlocked}
+                          title={blockedReason || undefined}
+                          onClick={() => {
+                            if (isBlocked) return;
+                            setSelectedTime(time);
+                            setFormErrors([]);
+                          }}
+                          className={`p-3 text-center border text-xs font-mono font-bold transition-all duration-300 tabular-nums ${
+                            isBlocked
+                              ? "border-white/5 bg-[#090909] text-white/20 line-through cursor-not-allowed"
+                              : selectedTime === time
+                              ? "border-[#B11226] bg-[#B11226]/10 text-white"
+                              : "border-white/5 bg-[#111111]/30 text-white/70 hover:border-white/15 hover:text-white"
+                          }`}
+                        >
+                          {time}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </motion.div>
             )}
 
-            {/* STEP 5: CUSTOMER INFORMATION */}
+            {/* STEP 5: CUSTOMER DETAILS */}
             {step === 5 && (
               <motion.div
                 key="step5"
@@ -527,18 +695,23 @@ export default function BookAppointment() {
                 className="space-y-6"
               >
                 <div>
-                  <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2">
+                  <h3 className="text-2xl font-bold text-white flex items-center gap-2">
                     <User className="w-6 h-6 text-[#B11226]" />
                     Customer Details
                   </h3>
-                  <p className="text-sm text-[#A1A1A1] font-light">
-                    Provide your contact info. {experience === "mobile" && "Street address is required for dispatch."}
+                  <p className="text-xs uppercase tracking-[0.18em] text-[#B11226]/90 mt-1">
+                    Datos del cliente
+                  </p>
+                  <p className="text-sm text-[#A1A1A1] font-light mt-2">
+                    Provide your contact info. {experience === "mobile" && "Full address is required for mobile dispatch."}
                   </p>
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4 pt-2">
                   <div className="sm:col-span-2">
-                    <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">Full Name</label>
+                    <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">
+                      Full Name
+                    </label>
                     <input
                       type="text"
                       value={fullName}
@@ -549,7 +722,9 @@ export default function BookAppointment() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">Phone Number</label>
+                    <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">
+                      Phone Number
+                    </label>
                     <input
                       type="tel"
                       value={phone}
@@ -560,7 +735,9 @@ export default function BookAppointment() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">Email Address</label>
+                    <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">
+                      Email Address
+                    </label>
                     <input
                       type="email"
                       value={email}
@@ -573,7 +750,9 @@ export default function BookAppointment() {
                   {experience === "mobile" && (
                     <>
                       <div className="sm:col-span-2">
-                        <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">Street Address</label>
+                        <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">
+                          Street Address
+                        </label>
                         <input
                           type="text"
                           value={address}
@@ -584,23 +763,27 @@ export default function BookAppointment() {
                       </div>
 
                       <div>
-                        <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">City</label>
+                        <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">
+                          City (Orange County, Whittier, Norwalk, Long Beach, etc.)
+                        </label>
                         <input
                           type="text"
                           value={city}
                           onChange={(e) => setCity(e.target.value)}
-                          placeholder="e.g. Costa Mesa"
+                          placeholder="e.g. Long Beach"
                           className="w-full bg-[#111111] border border-white/10 focus:border-[#B11226] text-white px-4 py-2.5 text-sm outline-none rounded-none font-sans"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">ZIP Code</label>
+                        <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">
+                          ZIP Code
+                        </label>
                         <input
                           type="text"
                           value={zipCode}
                           onChange={(e) => setZipCode(e.target.value)}
-                          placeholder="e.g. 92626"
+                          placeholder="e.g. 90802"
                           className="w-full bg-[#111111] border border-white/10 focus:border-[#B11226] text-white px-4 py-2.5 text-sm outline-none rounded-none font-sans"
                         />
                       </div>
@@ -608,11 +791,13 @@ export default function BookAppointment() {
                   )}
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">Notes / Special Instructions</label>
+                    <label className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono mb-1.5">
+                      Notes / Special Instructions
+                    </label>
                     <textarea
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder="e.g. Gate code is 4021. Looking for a high skin fade, leave some on top."
+                      placeholder="e.g. Gate code is 4021. Looking for a high skin fade."
                       rows={3}
                       className="w-full bg-[#111111] border border-white/10 focus:border-[#B11226] text-white px-4 py-2.5 text-sm outline-none rounded-none font-sans resize-none"
                     />
@@ -621,7 +806,7 @@ export default function BookAppointment() {
               </motion.div>
             )}
 
-            {/* STEP 6: REVIEW APPOINTMENT */}
+            {/* STEP 6: REVIEW APPOINTMENT & ACCEPTED PAYMENTS */}
             {step === 6 && (
               <motion.div
                 key="step6"
@@ -636,68 +821,88 @@ export default function BookAppointment() {
                     Review Appointment Summary
                   </h3>
                   <p className="text-sm text-[#A1A1A1] font-light">
-                    Check the details before confirming your appointment.
+                    Double-check your reservation details before confirming your booking.
                   </p>
                 </div>
 
                 <div className="grid md:grid-cols-2 gap-6 pt-2">
                   {/* Parameter summary */}
-                  <div className="space-y-4 p-5 bg-[#111111]/40 border border-white/5 font-sans text-sm">
-                    <div className="flex justify-between border-b border-white/5 pb-2">
-                      <span className="text-[#A1A1A1]">Experience Style:</span>
-                      <span className="font-bold text-white capitalize">{experience === "studio" ? "In-Studio Come to Me" : "Mobile I'll Come to You"}</span>
+                  <div className="space-y-3.5 p-5 bg-[#111111]/40 border border-white/5 font-sans text-sm">
+                    <div className="flex justify-between gap-3 border-b border-white/5 pb-2">
+                      <span className="text-[#A1A1A1]">Experience:</span>
+                      <span className="font-bold text-white text-right">
+                        {experience === "studio"
+                          ? "IN-STUDIO · En mi ubicación"
+                          : "MOBILE SERVICE · A domicilio"}
+                      </span>
                     </div>
-                    <div className="flex justify-between border-b border-white/5 pb-2">
-                      <span className="text-[#A1A1A1]">Chosen Service:</span>
-                      <span className="font-bold text-white">{selectedService?.name}</span>
+                    <div className="flex justify-between gap-3 border-b border-white/5 pb-2">
+                      <span className="text-[#A1A1A1]">Service:</span>
+                      <span className="font-bold text-white text-right">
+                        {selectedService?.name}
+                      </span>
                     </div>
-                    <div className="flex justify-between border-b border-white/5 pb-2">
-                      <span className="text-[#A1A1A1]">Date:</span>
-                      <span className="font-bold text-[#B11226] font-mono">{selectedDate}</span>
+                    <div className="flex justify-between gap-3 border-b border-white/5 pb-2">
+                      <span className="text-[#A1A1A1]">Date &amp; Time:</span>
+                      <span className="font-bold text-[#B11226] font-mono text-right tabular-nums">
+                        {selectedDate} · {selectedTime}
+                      </span>
                     </div>
-                    <div className="flex justify-between border-b border-white/5 pb-2">
-                      <span className="text-[#A1A1A1]">Time Slot:</span>
-                      <span className="font-bold text-[#B11226] font-mono">{selectedTime}</span>
+                    <div className="flex flex-col border-b border-white/5 pb-2">
+                      <span className="text-[#A1A1A1] mb-1">Location:</span>
+                      <span className="font-bold text-white text-xs">
+                        {resolvedLocationDisplay}
+                      </span>
                     </div>
-                    {experience === "mobile" && (
-                      <div className="flex flex-col border-b border-white/5 pb-2">
-                        <span className="text-[#A1A1A1] mb-1">Dispatch Destination:</span>
-                        <span className="font-bold text-white text-xs">{address}, {city}, {zipCode}</span>
-                      </div>
-                    )}
                     <div className="flex flex-col">
                       <span className="text-[#A1A1A1] mb-1">Client:</span>
-                      <span className="font-bold text-white">{fullName} • {phone}</span>
+                      <span className="font-bold text-white">
+                        {fullName} • {phone}
+                      </span>
                     </div>
                   </div>
 
                   {/* Pricing and totals */}
                   <div className="p-5 bg-[#111111]/70 border border-[#B11226]/10 flex flex-col justify-between">
                     <div>
-                      <h4 className="text-xs uppercase tracking-widest text-[#B11226] font-mono font-bold mb-4">Pricing Estimate</h4>
+                      <h4 className="text-xs uppercase tracking-widest text-[#B11226] font-mono font-bold mb-4">
+                        Pricing Estimate
+                      </h4>
                       <div className="space-y-2 text-xs">
                         <div className="flex justify-between">
                           <span className="text-white/60">Base Service Rate:</span>
-                          <span className="font-mono text-white">${selectedService?.priceComeToMe}</span>
+                          <span className="font-mono text-white tabular-nums">
+                            ${selectedService?.priceComeToMe}
+                          </span>
                         </div>
                         {experience === "mobile" && (
                           <div className="flex justify-between">
                             <span className="text-white/60">Mobile Travel Fee:</span>
-                            <span className="font-mono text-white">${travelFee}</span>
+                            <span className="font-mono text-white tabular-nums">${travelFee}</span>
                           </div>
                         )}
                         <div className="border-t border-white/5 pt-3 mt-3 flex justify-between items-baseline">
-                          <span className="text-sm font-bold text-white uppercase">Estimated Total:</span>
-                          <span className="text-2xl font-black text-[#B11226] font-mono">${total}</span>
+                          <span className="text-sm font-bold text-white uppercase">
+                            Total Due at Service:
+                          </span>
+                          <span className="text-2xl font-black text-[#B11226] font-mono tabular-nums">
+                            ${total}
+                          </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="text-[10px] text-[#A1A1A1] leading-relaxed pt-6 font-light">
-                      Your appointment will be confirmed immediately if the time is still available. All times are Pacific.
+                    <div className="text-[11px] text-[#A1A1A1] leading-relaxed pt-6 font-light space-y-1">
+                      <p className="text-white/90 font-medium">
+                        No online payment or financial information is required to book.
+                      </p>
+                      <p>No se requiere pago en línea ni datos bancarios para reservar.</p>
                     </div>
                   </div>
                 </div>
+
+                {/* Strictly Informational Accepted Payments Showcase */}
+                <AcceptedPaymentsSection compact />
               </motion.div>
             )}
 
@@ -709,30 +914,70 @@ export default function BookAppointment() {
                 animate={{ opacity: 1, scale: 1 }}
                 className="text-center py-12 space-y-6"
               >
-                <div className="inline-flex p-4 bg-[#B11226]/10 border border-[#B11226]/30 text-[#B11226] rounded-full animate-bounce">
+                <div className="inline-flex p-4 bg-[#B11226]/10 border border-[#B11226]/30 text-[#B11226] rounded-full">
                   <CheckCircle className="w-12 h-12" />
                 </div>
 
                 <div className="space-y-2">
                   <span className="inline-block px-3 py-1 bg-[#111111] border border-white/10 font-mono text-xs text-[#B11226] font-bold tracking-widest uppercase">
-                    Ref. {submittedBooking.id} • {submittedBooking.status === "approved" ? "Confirmed" : "Pending"}
+                    Ref: {submittedBooking.id} •{" "}
+                    {submittedBooking.status === "approved" ? "Confirmed" : "Pending Confirmation"}
                   </span>
                   <h3 className="text-3xl font-anton text-white uppercase tracking-wider pt-2">
-                    {submittedBooking.status === "approved" ? "Appointment confirmed" : "Request received"}
+                    {submittedBooking.status === "approved"
+                      ? "Appointment Confirmed"
+                      : "Booking Request Received"}
                   </h3>
-                  <p className="text-sm text-white">
-                    {submittedBooking.serviceName} · {submittedBooking.date} at {submittedBooking.time} PT
-                  </p>
                   <p className="text-sm text-[#A1A1A1] max-w-md mx-auto font-light leading-relaxed">
-                    {emailNotification?.customerEmailSent
-                      ? <>Confirmation sent to <span className="text-white">{submittedBooking.email}</span>.</>
-                      : "Your appointment is saved. Email was unavailable, so please save this reference and time."}
+                    {emailNotification?.customerEmailSent ? (
+                      <>
+                        Your appointment has been saved and a confirmation email has been sent to{" "}
+                        <span className="text-white font-semibold">{submittedBooking.email}</span>.
+                      </>
+                    ) : (
+                      <>
+                        Your appointment has been securely saved under reference{" "}
+                        <span className="text-white font-semibold font-mono">
+                          {submittedBooking.id}
+                        </span>
+                        .
+                      </>
+                    )}
+                  </p>
+                  {emailNotification &&
+                    (!emailNotification.barberEmailSent || !emailNotification.customerEmailSent) && (
+                      <p className="text-xs text-yellow-500/90 max-w-md mx-auto pt-1">
+                        Your booking is saved, though email receipt delivery is pending server email configuration.
+                      </p>
+                    )}
+                </div>
+
+                <div className="p-6 bg-[#111111]/50 border border-white/5 text-xs max-w-md mx-auto space-y-2 text-left">
+                  <p className="font-bold uppercase tracking-wider text-center border-b border-white/5 pb-2 mb-2 text-[#B11226]">
+                    Appointment Summary
+                  </p>
+                  <p className="text-white/80 font-light">
+                    <span className="font-semibold text-white">Location:</span>{" "}
+                    {submittedBooking.serviceLocation || resolvedLocationDisplay}
+                  </p>
+                  <p className="text-white/80 font-light">
+                    <span className="font-semibold text-white">Date &amp; Time:</span>{" "}
+                    {submittedBooking.date} at {submittedBooking.time}
+                  </p>
+                  <p className="text-white/80 font-light">
+                    <span className="font-semibold text-white">Total Due at Service:</span>{" "}
+                    <span className="font-mono text-white font-bold">${submittedBooking.totalPrice}</span>
+                  </p>
+                  <p className="text-white/70 font-light pt-2 border-t border-white/5">
+                    Payment is made directly to your barber at the time of service (Apple Pay, Zelle, or Cash App).
+                    <br />
+                    El pago se realiza directamente con tu barbero al momento del servicio.
                   </p>
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => {
-                    // Reset fields
                     setStep(1);
                     setExperience("");
                     setServiceId("");
@@ -758,11 +1003,12 @@ export default function BookAppointment() {
             )}
           </AnimatePresence>
 
-          {/* Navigation Controls (Only shown for steps 1 to 6) */}
+          {/* Navigation Controls (Steps 1 to 6) */}
           {step < 7 && (
             <div className="flex justify-between items-center mt-12 pt-6 border-t border-white/5">
               {step > 1 ? (
                 <button
+                  type="button"
                   onClick={handleBack}
                   disabled={isSubmitting}
                   className="flex items-center gap-1.5 text-xs uppercase tracking-widest font-semibold text-white/60 hover:text-white transition-colors disabled:opacity-40"
@@ -771,11 +1017,12 @@ export default function BookAppointment() {
                   <span>Back</span>
                 </button>
               ) : (
-                <div /> // Spacer
+                <div />
               )}
 
               {step < 6 ? (
                 <button
+                  type="button"
                   onClick={handleNext}
                   className="px-6 py-3 bg-white hover:bg-white/90 text-[#050505] font-semibold text-xs uppercase tracking-widest flex items-center gap-1.5 transition-colors"
                 >
@@ -784,12 +1031,13 @@ export default function BookAppointment() {
                 </button>
               ) : (
                 <button
+                  type="button"
                   onClick={handleBookSubmit}
                   disabled={isSubmitting}
                   className="px-8 py-4 bg-[#B11226] hover:bg-[#D11A2A] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-widest flex items-center gap-2 transition-all duration-300 shadow-xl shadow-[#B11226]/15 hover:shadow-[#B11226]/35"
                 >
                   <Sparkles className={`w-4 h-4 ${isSubmitting ? "animate-spin" : ""}`} />
-                  <span>{isSubmitting ? "Confirming..." : "Confirm Appointment"}</span>
+                  <span>{isSubmitting ? "Confirming Booking..." : "Confirm Booking"}</span>
                 </button>
               )}
             </div>

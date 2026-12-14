@@ -1,8 +1,10 @@
+import { useBusinessSettings } from "../hooks/useBusinessSettings";
 import { motion } from "motion/react";
 import { Compass, Sparkles, MapPin, Navigation } from "lucide-react";
 import { Link, useRouter } from "./Router";
 
 export default function Experience() {
+  const settings = useBusinessSettings();
   const { navigate } = useRouter();
 
   const handleSelectExperience = (type: "studio" | "mobile") => {
@@ -12,7 +14,7 @@ export default function Experience() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-80px)] bg-[#050505] py-16 px-4 md:py-24">
+    <div className="min-h-[calc(100vh-80px)] bg-[#050505] py-16 px-4 md:py-24 overflow-x-clip">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="text-center mb-16 md:mb-24">
@@ -69,15 +71,22 @@ export default function Experience() {
                 <span className="font-mono text-xs text-white/40 tracking-widest">01 / STUDIO</span>
               </div>
 
-              <h3 className="text-xs uppercase tracking-[0.2em] text-[#B11226] font-semibold mb-2">
-                You Can Come to Me
+              <h3 className="text-xs uppercase tracking-[0.2em] text-[#B11226] font-semibold mb-1">
+                IN-STUDIO
               </h3>
-              <h4 className="text-2xl sm:text-3xl font-extrabold text-white mb-4 tracking-tight">
-                In-Studio Appointment
-              </h4>
-              <p className="text-[#A1A1A1] text-sm sm:text-base font-light leading-relaxed mb-10">
-                Visit my private studio for an immaculate, highly-focused professional barbering experience. Includes premium scalp consultations, hot lather clean-ups, and custom style styling in a peaceful, luxury setting.
+              <p className="text-[11px] uppercase tracking-[0.16em] text-white/50 mb-3">
+                En mi ubicación
               </p>
+              <h4 className="text-2xl sm:text-3xl font-extrabold text-white mb-4 tracking-tight">
+                Private Studio Session
+              </h4>
+              <p className="text-[#A1A1A1] text-sm sm:text-base font-light leading-relaxed mb-6">
+                Visit my private studio for an immaculate, highly-focused professional barbering experience. Includes scalp consultations, crisp detailing, and hot lather clean-ups.
+              </p>
+              <div className="text-xs font-mono text-white/70 space-y-1 mb-8 border-t border-white/5 pt-4">
+                <p>Mon–Fri ({settings.weekdayHoursLabel}): <span className="text-white">{settings.weekdayStudioLocation}</span></p>
+                <p>Sat–Sun ({settings.weekendHoursLabel}): <span className="text-white">{settings.weekendStudioLocation}</span></p>
+              </div>
             </div>
 
             <button
@@ -107,15 +116,21 @@ export default function Experience() {
                 <span className="font-mono text-xs text-white/40 tracking-widest">02 / MOBILE</span>
               </div>
 
-              <h3 className="text-xs uppercase tracking-[0.2em] text-[#B11226] font-semibold mb-2">
-                I’ll Come to You
+              <h3 className="text-xs uppercase tracking-[0.2em] text-[#B11226] font-semibold mb-1">
+                MOBILE SERVICE
               </h3>
-              <h4 className="text-2xl sm:text-3xl font-extrabold text-white mb-4 tracking-tight">
-                Mobile Appointment
-              </h4>
-              <p className="text-[#A1A1A1] text-sm sm:text-base font-light leading-relaxed mb-10">
-                Professional mobile barber service at your home, office, or preferred location. Enjoy a master-level fade, trim, or beard styling without having to leave your space. Complete mobility with professional lighting and equipment.
+              <p className="text-[11px] uppercase tracking-[0.16em] text-white/50 mb-3">
+                A domicilio
               </p>
+              <h4 className="text-2xl sm:text-3xl font-extrabold text-white mb-4 tracking-tight">
+                Mobile Barbering
+              </h4>
+              <p className="text-[#A1A1A1] text-sm sm:text-base font-light leading-relaxed mb-6">
+                Professional mobile barber service at your home, office, or hotel. Enjoy a master-level fade, trim, or beard styling brought directly to your door with dedicated travel buffers.
+              </p>
+              <div className="text-xs font-mono text-white/70 space-y-1 mb-8 border-t border-white/5 pt-4">
+                <p>Coverage: <span className="text-white">Orange County, Whittier, Norwalk, Long Beach &amp; Surrounding Areas</span></p>
+              </div>
             </div>
 
             <button

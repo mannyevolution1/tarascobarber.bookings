@@ -1,4 +1,3 @@
-import { isResendConfigured } from "./_lib/emails.js";
 import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 import {
   getSupabaseAdmin,
@@ -13,7 +12,9 @@ import {
   createAdminSession,
   verifyAdminRequest,
   revokeAdminSession,
+  hasEnvAdminPassword,
 } from "./_lib/auth.js";
+import { isResendConfigured } from "./_lib/emails.js";
 import { getClientIp, hashClientIp, checkMemoryRateLimit } from "./_lib/rateLimit.js";
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
@@ -43,7 +44,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const authenticated = await verifyAdminRequest(req, supabase);
       const { error: schemaErr } = await supabase
         .from("bookings")
-        .select("id, idempotency_key, scheduled_minutes")
+        .select("id, idempotency_key, scheduled_minutes, travel_buffer_snapshot")
         .limit(1);
 
       let schemaReady = true;
@@ -61,8 +62,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         ...status,
         authenticated,
         schemaReady,
-        emailConfigured: isResendConfigured(),
         schemaIssue,
+        emailConfigured: isResendConfigured(),
+        adminPasswordConfigured: hasEnvAdminPassword(),
       });
     } catch (err) {
       console.error(`[admin] GET status error: ${formatSupabaseError(err)}`);

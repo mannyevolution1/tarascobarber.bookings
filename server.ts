@@ -2,11 +2,14 @@ import "dotenv/config";
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
-import type { ApiRequest, ApiResponse } from "./api/_lib/http";
-import bookingsHandler from "./api/bookings";
-import availabilityHandler from "./api/availability";
-import adminHandler from "./api/admin";
-import servicesHandler from "./api/services";
+import type { ApiRequest, ApiResponse } from "./api/_lib/http.js";
+import availabilityHandler from "./api/availability.js";
+import bookingsHandler from "./api/bookings.js";
+import adminHandler from "./api/admin.js";
+import servicesHandler from "./api/services.js";
+import settingsHandler from "./api/settings.js";
+import customersHandler from "./api/customers.js";
+import transactionsHandler from "./api/transactions.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,10 +19,10 @@ async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
 
   app.set("trust proxy", 1);
-  app.use(express.json({ limit: "100kb" }));
+  app.use(express.json({ limit: "2mb" }));
 
   // Mount Vercel-compatible API handlers on Express for local dev / AI Studio preview
-  app.get("/api/availability", (req, res) =>
+  app.all("/api/availability", (req, res) =>
     availabilityHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
   );
   app.all("/api/bookings", (req, res) =>
@@ -31,13 +34,59 @@ async function startServer() {
   app.all("/api/services", (req, res) =>
     servicesHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
   );
+  app.all("/api/settings", (req, res) =>
+    settingsHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
+  );
+  app.all("/api/customers", (req, res) =>
+    customersHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
+  );
+  app.all("/api/transactions", (req, res) =>
+    transactionsHandler(req as unknown as ApiRequest, res as unknown as ApiResponse)
+  );
 
   if (process.env.NODE_ENV !== "production") {
+    // Prevent Vite 6 middlewareMode from attempting a WebSocket connection on port 24678
+    app.get("/@vite/client", (_req, res) => {
+      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      res.send(
+        [
+          `const sheetsMap = new Map();`,
+          `export function createHotContext() {`,
+          `  return { accept() {}, acceptExports() {}, dispose() {}, prune() {}, invalidate() {}, decline() {}, on() {}, off() {}, send() {} };`,
+          `}`,
+          `export function updateStyle(id, content) {`,
+          `  let style = sheetsMap.get(id);`,
+          `  if (!style) {`,
+          `    style = document.createElement("style");`,
+          `    style.setAttribute("type", "text/css");`,
+          `    style.setAttribute("data-vite-dev-id", id);`,
+          `    style.textContent = content;`,
+          `    document.head.appendChild(style);`,
+          `    sheetsMap.set(id, style);`,
+          `  } else {`,
+          `    style.textContent = content;`,
+          `  }`,
+          `}`,
+          `export function removeStyle(id) {`,
+          `  const style = sheetsMap.get(id);`,
+          `  if (style) {`,
+          `    document.head.removeChild(style);`,
+          `    sheetsMap.delete(id);`,
+          `  }`,
+          `}`,
+          `export function injectQuery(url) { return url; }`,
+          `export class ErrorOverlay extends HTMLElement {}`,
+        ].join("\n")
+      );
+    });
+
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
         hmr: false,
+        ws: false,
         watch: process.env.DISABLE_HMR === "true" ? null : {},
       },
       appType: "spa",

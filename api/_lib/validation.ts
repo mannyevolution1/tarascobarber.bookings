@@ -1,7 +1,20 @@
 import { ServiceRecord } from "./servicesCatalog.js";
+import type {
+  BookingStatus,
+  BusinessSettings,
+  PaymentMethodType,
+} from "../../src/types/business.js";
+import { DEFAULT_BUSINESS_SETTINGS } from "./settings.js";
+import {
+  getCandidateSlotsForDate,
+  getPacificNow,
+  parseTimeToMinutes,
+  fitsBusinessHours,
+  isDateBlockedBySettings,
+} from "./schedule.js";
 
 export type ExperienceType = "studio" | "mobile";
-export type BookingStatus = "pending" | "approved" | "declined";
+export type { BookingStatus };
 
 export interface ValidatedBookingInput {
   experience: ExperienceType;
@@ -20,31 +33,6 @@ export interface ValidatedBookingInput {
   travelFee: number;
 }
 
-const WEEKDAY_SLOTS = new Set([
-  "3:00 PM", "3:30 PM", "4:00 PM", "4:30 PM",
-  "5:00 PM", "5:30 PM", "6:00 PM", "6:30 PM", "7:00 PM", "7:30 PM",
-]);
-
-const WEEKEND_SLOTS = new Set([
-  "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
-  "12:00 PM", "12:30 PM", "1:00 PM", "1:30 PM", "2:00 PM", "2:30 PM",
-  "5:00 PM", "5:30 PM", "6:00 PM", "6:30 PM", "7:00 PM", "7:30 PM",
-]);
-
-function getPacificTodayIso(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-
-  const year = parts.find((p) => p.type === "year")?.value ?? "1970";
-  const month = parts.find((p) => p.type === "month")?.value ?? "01";
-  const day = parts.find((p) => p.type === "day")?.value ?? "01";
-  return `${year}-${month}-${day}`;
-}
-
 function cleanString(value: unknown, maxLen: number): string {
   if (typeof value !== "string") return "";
   return value.replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, maxLen);
@@ -58,9 +46,15 @@ function cleanMultilineString(value: unknown, maxLen: number): string {
     .slice(0, maxLen);
 }
 
+export function isValidPaymentMethod(val: unknown): val is PaymentMethodType {
+  return val === "apple_pay" || val === "zelle" || val === "cash_app";
+}
+
 export function validateBookingPayload(
   rawBody: unknown,
-  services: ServiceRecord[]
+  services: ServiceRecord[],
+  now: Date = new Date(),
+  settings: BusinessSettings = DEFAULT_BUSINESS_SETTINGS
 ): { ok: true; data: ValidatedBookingInput } | { ok: false; errors: string[] } {
   if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
     return { ok: false, errors: ["Invalid request payload."] };
@@ -80,33 +74,51 @@ export function validateBookingPayload(
     errors.push("Selected barbering service is invalid.");
   }
 
+  const pacificNow = getPacificNow(now);
   const date = cleanString(body.date, 10);
+  let validDate = false;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     errors.push("Appointment date must be in YYYY-MM-DD format.");
   } else {
     const parsed = new Date(`${date}T12:00:00Z`);
     if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
       errors.push("Appointment date is not a valid calendar date.");
+    } else if (date < pacificNow.dateIso) {
+      errors.push("Appointment date cannot be in the past.");
     } else {
-      const todayIso = getPacificTodayIso();
-      if (date < todayIso) {
-        errors.push("Appointment date cannot be in the past.");
-      }
-      const maxDate = new Date(`${todayIso}T12:00:00Z`);
-      maxDate.setUTCDate(maxDate.getUTCDate() + 365);
-      if (parsed > maxDate) {
-        errors.push("Appointment date must be within the next 12 months.");
+      const blockedReason = isDateBlockedBySettings(date, settings);
+      if (blockedReason) {
+        errors.push(blockedReason);
+      } else {
+        const maxDate = new Date(`${pacificNow.dateIso}T12:00:00Z`);
+        maxDate.setUTCDate(maxDate.getUTCDate() + 365);
+        if (parsed > maxDate) {
+          errors.push("Appointment date must be within the next 12 months.");
+        } else {
+          validDate = true;
+        }
       }
     }
   }
 
   const time = cleanString(body.time, 16);
-  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    const dayOfWeek = new Date(`${date}T12:00:00Z`).getUTCDay();
-    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-    const allowedSlots = isWeekend ? WEEKEND_SLOTS : WEEKDAY_SLOTS;
-    if (!allowedSlots.has(time)) {
+  if (validDate) {
+    const allowedSlots = getCandidateSlotsForDate(date, settings);
+    const startMin = parseTimeToMinutes(time);
+    const blockedSlot = settings.unavailableTimeSlots.find(
+      (u) => u.date === date && u.time === time
+    );
+
+    if (blockedSlot) {
+      errors.push("Selected time slot is unavailable.");
+    } else if (!allowedSlots.includes(time) || startMin === null) {
       errors.push("Selected time slot is unavailable for the chosen date.");
+    } else if (date === pacificNow.dateIso && startMin <= pacificNow.minutesFromMidnight) {
+      errors.push("Selected time slot has already passed today. Please choose a later time.");
+    } else if (service && !fitsBusinessHours(date, startMin, service.durationMin, settings)) {
+      errors.push(
+        `The ${service.name} (${service.duration}) extends past closing hours or into an unavailable break block.`
+      );
     }
   } else if (!time) {
     errors.push("Time slot is required.");
@@ -198,7 +210,14 @@ export function isValidBookingId(id: unknown): id is string {
 }
 
 export function isValidBookingStatus(status: unknown): status is BookingStatus {
-  return status === "pending" || status === "approved" || status === "declined";
+  return (
+    status === "pending" ||
+    status === "approved" ||
+    status === "declined" ||
+    status === "completed" ||
+    status === "cancelled" ||
+    status === "no_show"
+  );
 }
 
 export function escapeHtml(input: string): string {

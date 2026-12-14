@@ -107,3 +107,21 @@ export function classifySupabaseError(
     message: fallbackMessage,
   };
 }
+
+// Fetch deterministic pages so annual totals and exports include older visits.
+export async function readHistory(
+  db: SupabaseClient,
+  table: "bookings" | "customers" | "transactions" | "transaction_audit_logs",
+  orderColumn: string
+) {
+  const rows: Record<string, unknown>[] = [];
+  const pageSize = 500;
+  while (true) {
+    const { data, error } = await db.from(table).select("*")
+      .order(orderColumn, { ascending: false }).order("id", { ascending: false })
+      .range(rows.length, rows.length + pageSize - 1);
+    if (error) return { data: null, error };
+    rows.push(...data);
+    if (data.length < pageSize) return { data: rows, error: null };
+  }
+}

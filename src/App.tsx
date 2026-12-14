@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { RouterProvider, useRouter } from "./components/Router";
 import Layout from "./components/Layout";
 import Hero from "./components/Hero";
@@ -7,7 +8,8 @@ import ServiceAreas from "./components/ServiceAreas";
 import HoursPolicies from "./components/HoursPolicies";
 import BookAppointment from "./components/BookAppointment";
 import Contact from "./components/Contact";
-import Admin from "./components/Admin";
+
+const Admin = lazy(() => import("./components/Admin"));
 
 function AppContent() {
   const { path } = useRouter();
@@ -30,7 +32,11 @@ function AppContent() {
       case "/contact":
         return <Contact />;
       case "/admin":
-        return <Admin />;
+        return (
+          <Suspense fallback={<p role="status" className="p-8 text-white">Loading dashboard…</p>}>
+            <Admin />
+          </Suspense>
+        );
       default:
         return <Hero />;
     }

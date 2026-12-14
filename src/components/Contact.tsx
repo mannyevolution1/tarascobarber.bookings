@@ -1,9 +1,11 @@
+import { useBusinessSettings } from "../hooks/useBusinessSettings";
 import { motion } from "motion/react";
 import { Mail, MapPin, Sparkles, Send, Copy, Check } from "lucide-react";
 import { useState } from "react";
 import { Link } from "./Router";
 
 export default function Contact() {
+  const settings = useBusinessSettings();
   const [copied, setCopied] = useState(false);
   const emailAddress = "christian.larakdp@icloud.com";
 
@@ -91,7 +93,7 @@ export default function Contact() {
                 Core Service Locations
               </span>
               <p className="text-sm text-white/90 font-light leading-relaxed">
-                Costa Mesa, Long Beach, Lakewood, Bellflower, Norwalk, Cerritos, and surrounding Orange County/Los Angeles areas.
+                {settings.weekdayStudioLocation} (Mon–Fri Studio), {settings.weekendStudioLocation} (Sat–Sun Studio). Mobile visits in {settings.mobileServiceAreas.join(", ")}.
               </p>
             </div>
           </div>

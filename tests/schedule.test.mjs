@@ -1,4 +1,4 @@
-// Run with Node 24: node --test tests/schedule.test.mjs
+// Run with Node 24: node --import tsx --test tests/schedule.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { availableTimes, validDay } from "../api/_lib/schedule.ts";

@@ -58,6 +58,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
         const priceComeToMe = Number(entry.priceComeToMe);
         const priceMobile = Number(entry.priceMobile);
+        const durationMin =
+          entry.durationMin !== undefined ? Number(entry.durationMin) : base.s.durationMin;
 
         if (
           !Number.isFinite(priceComeToMe) ||
@@ -65,18 +67,21 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
           priceComeToMe < 0 ||
           priceMobile < 0 ||
           priceComeToMe > 10000 ||
-          priceMobile > 10000
+          priceMobile > 10000 ||
+          !Number.isInteger(durationMin) ||
+          durationMin < 15 ||
+          durationMin > 240
         ) {
           return res.status(400).json({
-            error: `Invalid pricing values for ${base.s.name}.`,
+            error: `Invalid pricing or duration values for ${base.s.name}.`,
           });
         }
 
         rowsToUpsert.push({
           id: base.s.id,
           name: base.s.name,
-          duration: base.s.duration,
-          duration_min: base.s.durationMin,
+          duration: `${durationMin} min`,
+          duration_min: durationMin,
           price_come_to_me: Math.round(priceComeToMe * 100) / 100,
           price_mobile: Math.round(priceMobile * 100) / 100,
           sort_order: base.idx,
