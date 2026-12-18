@@ -1,3 +1,4 @@
+import { parseTip, withTip } from "../../src/pricing.js";
 import { ServiceRecord } from "./servicesCatalog.js";
 import type {
   BookingStatus,
@@ -31,6 +32,7 @@ export interface ValidatedBookingInput {
   idempotencyKey: string | null;
   totalPrice: number;
   travelFee: number;
+  tipAmount: number;
 }
 
 function cleanString(value: unknown, maxLen: number): string {
@@ -173,7 +175,9 @@ export function validateBookingPayload(
     }
   }
 
-  if (errors.length > 0 || !service || (experience !== "studio" && experience !== "mobile")) {
+  const tipAmount = parseTip(body.tipAmount === undefined ? 0 : body.tipAmount);
+  if (tipAmount === null) errors.push("Enter a valid tip with up to two decimal places.");
+  if (tipAmount === null || errors.length > 0 || !service || (experience !== "studio" && experience !== "mobile")) {
     return { ok: false, errors };
   }
 
@@ -184,6 +188,9 @@ export function validateBookingPayload(
   const totalPrice =
     experience === "mobile" ? service.priceMobile : service.priceComeToMe;
 
+  if (body.quotedTotal !== undefined && body.quotedTotal !== withTip(totalPrice, tipAmount)) {
+    return { ok: false, errors: ["Pricing changed. Refresh the page to review the new total."] };
+  }
   return {
     ok: true,
     data: {
@@ -201,6 +208,7 @@ export function validateBookingPayload(
       idempotencyKey,
       totalPrice,
       travelFee,
+      tipAmount,
     },
   };
 }

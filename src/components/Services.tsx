@@ -166,7 +166,7 @@ export default function Services() {
                   </div>
                   <div className="border-l border-white/5 pl-4">
                     <span className="block text-[10px] uppercase tracking-widest text-[#A1A1A1] font-mono">I'll Come to You</span>
-                    <span className="text-xl font-black text-[#B11226]">${service.priceMobile}+</span>
+                    <span className="text-xl font-black text-[#B11226]">${service.priceMobile}</span>
                   </div>
                 </div>
               </div>
@@ -198,7 +198,7 @@ export default function Services() {
                 Travel & Distance Details
               </h4>
               <p className="text-xs sm:text-sm text-[#A1A1A1] font-light leading-relaxed">
-                Mobile pricing starts at the listed rate. Final pricing may vary depending on travel distance. Clients outside my standard service areas may require a custom travel fee.
+                Mobile prices include one $15 driving fee per visit, including Father &amp; Son. Please contact us for locations outside our service area.
               </p>
             </div>
           </div>

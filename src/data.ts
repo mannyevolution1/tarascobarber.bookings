@@ -1,3 +1,4 @@
+import { mobilePrice } from "./pricing.js";
 import type { BookingStatus, ExperienceType } from "./types/business";
 
 export interface Service {
@@ -15,82 +16,72 @@ export const SERVICES: Service[] = [
     name: "Haircut",
     duration: "45 min",
     durationMin: 45,
-    priceComeToMe: 30,
-    priceMobile: 45,
+    priceComeToMe: 35,
   },
   {
     id: "haircut-beard",
     name: "Haircut + Beard",
     duration: "60 min",
     durationMin: 60,
-    priceComeToMe: 40,
-    priceMobile: 55,
+    priceComeToMe: 50,
   },
   {
     id: "kids-haircut",
     name: "Kids Haircut",
     duration: "45 min",
     durationMin: 45,
-    priceComeToMe: 25,
-    priceMobile: 40,
+    priceComeToMe: 30,
   },
   {
     id: "haircut-eyebrows",
     name: "Haircut + Eyebrows",
     duration: "60 min",
     durationMin: 60,
-    priceComeToMe: 35,
-    priceMobile: 50,
+    priceComeToMe: 40,
   },
   {
     id: "haircut-beard-eyebrows",
     name: "Haircut + Beard + Eyebrows",
     duration: "60 min",
     durationMin: 60,
-    priceComeToMe: 45,
-    priceMobile: 60,
+    priceComeToMe: 55,
   },
   {
     id: "haircut-hot-towel",
     name: "Haircut + Hot Towel Shave",
     duration: "60 min",
     durationMin: 60,
-    priceComeToMe: 50,
-    priceMobile: 65,
+    priceComeToMe: 60,
   },
   {
     id: "haircut-design",
     name: "Haircut + Small Design",
     duration: "60 min",
     durationMin: 60,
-    priceComeToMe: 35,
-    priceMobile: 50,
+    priceComeToMe: 40,
   },
   {
     id: "beard-service",
     name: "Beard Service",
     duration: "30 min",
     durationMin: 30,
-    priceComeToMe: 20,
-    priceMobile: 35,
+    priceComeToMe: 25,
   },
   {
     id: "line-up",
     name: "Line Up",
     duration: "30 min",
     durationMin: 30,
-    priceComeToMe: 15,
-    priceMobile: 30,
+    priceComeToMe: 20,
   },
   {
     id: "father-son",
     name: "Father & Son",
     duration: "90 min",
     durationMin: 90,
-    priceComeToMe: 55,
-    priceMobile: 75,
+    priceComeToMe: 65,
   },
-];
+].map(service => ({ ...service, priceMobile: mobilePrice(service.priceComeToMe) }));
 
 export const SERVICE_AREAS: string[] = [
   "Orange County, CA",
@@ -175,6 +166,7 @@ export interface Booking {
   customerEmailSent?: boolean;
   totalPrice: number;
   travelFee: number;
+  tipAmount: number;
 }
 
 export function getStudioLocationLabelForDate(

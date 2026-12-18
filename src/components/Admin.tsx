@@ -1,3 +1,4 @@
+import { mobilePrice } from "../pricing";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { motion } from "motion/react";
 import {
@@ -272,7 +273,7 @@ export default function Admin() {
 
   const handleServiceFieldChange = (
     serviceId: string,
-    field: "priceComeToMe" | "priceMobile" | "durationMin",
+    field: "priceComeToMe" | "durationMin",
     value: number
   ) => {
     setEditingServices((prev) =>
@@ -282,7 +283,7 @@ export default function Admin() {
           const cleanDur = Number.isFinite(value) ? Math.max(15, Math.min(240, Math.round(value))) : s.durationMin;
           return { ...s, durationMin: cleanDur, duration: `${cleanDur} min` };
         }
-        return { ...s, [field]: value };
+        return { ...s, priceComeToMe: value, priceMobile: mobilePrice(value) };
       })
     );
   };
@@ -1080,7 +1081,7 @@ export default function Admin() {
                   Services, Pricing &amp; Duration Editor
                 </h3>
                 <p className="text-xs text-[#A1A1A1] font-light mt-1">
-                  Adjust studio pricing, mobile pricing, and service durations. Changes immediately sync to the live booking engine and services menu.
+                  Set studio prices and service durations. Mobile visits include one $15 driving fee. Changes immediately sync to the live booking engine and services menu.
                 </p>
               </div>
 
@@ -1164,9 +1165,8 @@ export default function Admin() {
                       type="number"
                       min={0}
                       value={service.priceMobile}
-                      onChange={(e) =>
-                        handleServiceFieldChange(service.id, "priceMobile", Number(e.target.value))
-                      }
+                      readOnly
+                      aria-label="Mobile price including the $15 driving fee"
                       className="w-24 bg-[#111111] border border-white/10 focus:border-[#B11226] text-white text-xs font-mono font-bold px-3 py-2 outline-none text-right"
                     />
                   </div>

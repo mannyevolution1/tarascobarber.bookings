@@ -196,7 +196,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
                 final_service_price: synth.finalServicePrice,
                 travel_fee: synth.travelFee,
                 discount_amount: 0,
-                tip_amount: 0,
+                tip_amount: synth.tipAmount,
                 gross_received: 0,
                 net_received: 0,
                 refund_amount: 0,

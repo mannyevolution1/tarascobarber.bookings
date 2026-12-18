@@ -305,7 +305,7 @@ async function runAuditTests() {
     await handleBookingsRequest(
       makeReq("POST", {
         experience: "studio",
-        serviceId: "father-son", // 90 min, $55 studio
+        serviceId: "father-son", // 90 min, $65 studio
         date: mondayDate,
         time: "3:00 PM", // 3:00 PM - 4:30 PM
         fullName: "Simulated Studio Client",
@@ -337,7 +337,7 @@ async function runAuditTests() {
     }>();
     assert.equal(body.success, true);
     assert.equal(body.booking.status, "approved", "Valid booking must be auto-approved");
-    assert.equal(body.booking.totalPrice, 55);
+    assert.equal(body.booking.totalPrice, 65);
     assert.equal(body.booking.travelFee, 0);
     assert.ok(
       body.booking.serviceLocation.includes("Long Beach"),
@@ -356,7 +356,7 @@ async function runAuditTests() {
     assert.ok(barberEmail.text.includes(mondayDate));
     assert.ok(barberEmail.text.includes("3:00 PM"));
     assert.ok(barberEmail.text.includes("Long Beach"));
-    assert.ok(barberEmail.text.includes("$55"));
+    assert.ok(barberEmail.text.includes("$65"));
     assert.ok(customerEmail.text.includes("CONFIRMED"));
     assert.ok(customerEmail.text.includes("Apple Pay, Zelle, Cash App"));
     assert.ok(customerEmail.text.includes("time of service"));
@@ -454,6 +454,8 @@ async function runAuditTests() {
         address: "123 Ocean Blvd",
         city: "Whittier",
         zipCode: "90601",
+        tipAmount: 7.25,
+        quotedTotal: 57.25,
         idempotencyKey: "key_mobile_001",
       }),
       res,
@@ -466,9 +468,21 @@ async function runAuditTests() {
     );
     assert.equal(getStatus(), 201, "Valid mobile booking should return 201");
     const mobileBody = getBody<{
-      booking: { totalPrice: number; travelFee: number; serviceCity: string };
+      booking: { id: string; tipAmount: number; totalPrice: number; travelFee: number; serviceCity: string };
     }>();
-    assert.equal(mobileBody.booking.totalPrice, 45);
+    assert.equal(mobileBody.booking.totalPrice, 57.25);
+    assert.equal(mobileBody.booking.tipAmount, 7.25);
+    const ledger = mockDb.tables.transactions.find(t => t.booking_id === mobileBody.booking.id)!;
+    assert.equal(ledger.tip_amount, 7.25);
+    assert.equal(ledger.final_service_price, 35);
+    assert.equal(ledger.travel_fee, 15);
+    assert.equal(ledger.gross_received, 0);
+    assert.equal(ledger.payment_status, "unpaid");
+    for (const { payload } of sentEmails.slice(-2)) {
+      for (const msg of [payload.text, payload.html]) {
+        for (const value of ["$35", "$15", "$7.25", "$57.25"]) assert.ok(msg.includes(value), value);
+      }
+    }
     assert.equal(mobileBody.booking.travelFee, 15);
     assert.equal(mobileBody.booking.serviceCity, "Whittier");
 

@@ -197,6 +197,7 @@ export async function createInitialTransactionForBooking(
     serviceLocation: string;
     serviceCity: string;
     totalPrice: number;
+    tipAmount: number;
     travelFee: number;
   }
 ): Promise<string | null> {
@@ -242,7 +243,7 @@ export async function createInitialTransactionForBooking(
       final_service_price: baseServicePrice,
       travel_fee: params.travelFee,
       discount_amount: 0,
-      tip_amount: 0,
+      tip_amount: params.tipAmount,
       gross_received: 0,
       net_received: 0,
       refund_amount: 0,
@@ -265,6 +266,7 @@ export async function createInitialTransactionForBooking(
       newValues: {
         bookingId: params.bookingId,
         originalPrice: params.totalPrice,
+        requestedTip: params.tipAmount,
         paymentStatus: "unpaid",
       },
       note: "Initial unpaid ledger record created upon confirmed reservation.",

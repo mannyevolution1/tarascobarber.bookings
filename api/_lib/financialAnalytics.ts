@@ -23,6 +23,7 @@ export interface RawBookingForAnalytics {
   zip_code: string | null;
   status: BookingStatus;
   total_price: number;
+  requested_tip?: number;
   travel_fee: number;
   service_location?: string | null;
   service_city?: string | null;
@@ -143,7 +144,7 @@ export function synthesizeTransactionFromLegacyBooking(
     finalServicePrice: baseService,
     travelFee,
     discountAmount: 0,
-    tipAmount: 0,
+    tipAmount: Number(b.requested_tip ?? 0),
     grossReceived: 0,
     netReceived: 0,
     refundAmount: 0,

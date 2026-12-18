@@ -1,3 +1,4 @@
+import { withTip } from "../../src/pricing.js";
 import crypto from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ApiRequest, ApiResponse } from "./http.js";
@@ -81,7 +82,8 @@ export function mapRowToBooking(row: SavedBookingRecord) {
     status: row.status,
     barberEmailSent: row.barber_email_sent,
     customerEmailSent: row.customer_email_sent,
-    totalPrice: Number(row.total_price),
+    totalPrice: withTip(Number(row.total_price), Number(row.requested_tip ?? 0)),
+    tipAmount: Number(row.requested_tip ?? 0),
     travelFee: Number(row.travel_fee),
   };
 }
@@ -272,6 +274,7 @@ export async function handleBookingsRequest(
         status: "approved" as const,
         total_price: input.totalPrice,
         travel_fee: input.travelFee,
+        requested_tip: input.tipAmount,
         idempotency_key: input.idempotencyKey,
         client_ip_hash: ipHash,
         barber_email_sent: false,
@@ -329,6 +332,7 @@ export async function handleBookingsRequest(
         serviceCity: resolvedLocation.serviceCity,
         totalPrice: input.totalPrice,
         travelFee: input.travelFee,
+        tipAmount: input.tipAmount,
       });
 
       // Send transactional emails via Resend ONLY after the booking is safely stored
@@ -652,8 +656,11 @@ export async function handleBookingsRequest(
 
       if (isRescheduling) {
         updateFields.rescheduled_from = `${record.booking_date} ${record.booking_time}`;
-        updateFields.total_price = nextTotalPrice;
-        updateFields.travel_fee = nextTravelFee;
+        // Moving an existing appointment alone must preserve the agreed price.
+        if (svc.id !== record.service_id || nextExperience !== record.experience) {
+          updateFields.total_price = nextTotalPrice;
+          updateFields.travel_fee = nextTravelFee;
+        }
       }
 
       if (typeof privateNotes === "string") {

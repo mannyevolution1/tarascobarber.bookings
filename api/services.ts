@@ -1,3 +1,4 @@
+import { mobilePrice } from "../src/pricing.js";
 import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 import { getSupabaseAdmin, isSupabaseConfigured } from "./_lib/supabase.js";
 import { DEFAULT_SERVICES, getActiveServices } from "./_lib/servicesCatalog.js";
@@ -57,7 +58,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         }
 
         const priceComeToMe = Number(entry.priceComeToMe);
-        const priceMobile = Number(entry.priceMobile);
+        const priceMobile = mobilePrice(priceComeToMe);
         const durationMin =
           entry.durationMin !== undefined ? Number(entry.durationMin) : base.s.durationMin;
 

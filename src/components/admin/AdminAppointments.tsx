@@ -234,7 +234,7 @@ export default function AdminAppointments({
           b.serviceName || b.serviceId,
           b.status,
           txn?.paymentStatus || "unpaid",
-          `$${b.totalPrice.toFixed(0)}`,
+          `$${b.totalPrice.toFixed(2)}`,
         ];
       }),
     });
@@ -447,6 +447,11 @@ export default function AdminAppointments({
                       <span className="text-2xl font-black font-mono text-white tabular-nums">
                         ${(txn && txn.netReceived > 0 ? txn.netReceived : b.totalPrice).toFixed(2)}
                       </span>
+                      {b.tipAmount > 0 && (
+                        <span className="block text-xs text-white/70">
+                          Tip selected at booking · ${b.tipAmount.toFixed(2)}
+                        </span>
+                      )}
                       {b.travelFee > 0 && (
                         <span className="block text-[10px] font-mono text-[#B11226]">
                           includes ${b.travelFee} travel

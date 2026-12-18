@@ -1,3 +1,4 @@
+import { withTip } from "../../src/pricing.js";
 import { Resend } from "resend";
 import { escapeHtml } from "./validation.js";
 import { resolveAppointmentLocation } from "./settings.js";
@@ -23,6 +24,7 @@ export interface SavedBookingRecord {
   zip_code: string | null;
   status: BookingStatus;
   total_price: number;
+  requested_tip?: number;
   travel_fee: number;
   service_location?: string | null;
   service_city?: string | null;
@@ -122,6 +124,23 @@ export async function sendBookingEmails(
   const safeBarberEmail = escapeHtml(effectiveBarberEmail);
 
   const baseRate = Number(booking.total_price) - Number(booking.travel_fee);
+  const tip = Number(booking.requested_tip ?? 0);
+  const amountDue = withTip(Number(booking.total_price), tip).toFixed(2);
+  const pricingText = [
+    `Service rate: $${baseRate.toFixed(2)}`,
+    ...(booking.experience === "mobile" ? [`Driving fee: $${booking.travel_fee}`] : []),
+    ...(tip > 0 ? [`Tip / Propina: $${tip.toFixed(2)}`] : []),
+    `Total Price: $${amountDue}`,
+  ];
+  const pricingRows = `<tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Base Service Rate</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-family:monospace;font-size:13px;text-align:right;">$${baseRate}</td></tr>
+          ${
+            booking.experience === "mobile"
+              ? `<tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Mobile Travel Fee</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-family:monospace;font-size:13px;text-align:right;">$${booking.travel_fee}</td></tr>`
+              : ""
+          }
+          ${tip > 0 ? `<tr><td style="padding:10px 14px;color:#ccc">Tip / Propina</td><td style="padding:10px 14px;text-align:right">$${tip.toFixed(2)}</td></tr>` : ""}
+          <tr><td style="padding:12px 14px;color:#ffffff;font-weight:700;font-size:13px;text-transform:uppercase;">Total Price</td><td style="padding:12px 14px;color:#B11226;font-family:monospace;font-weight:800;font-size:18px;text-align:right;">$${amountDue}</td></tr>`;
+
   const statusLabel = isApproved ? "Confirmed" : "Pending Confirmation";
   const statusColor = isApproved ? "#22c55e" : "#eab308";
 
@@ -154,13 +173,7 @@ export async function sendBookingEmails(
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Service</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-weight:600;font-size:13px;text-align:right;">${safeService} (${safeDuration})</td></tr>
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Date &amp; Time</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#B11226;font-family:monospace;font-weight:700;font-size:13px;text-align:right;">${safeDate} at ${safeTime}</td></tr>
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Location</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-size:13px;text-align:right;">${safeAddress}</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Base Service Rate</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-family:monospace;font-size:13px;text-align:right;">$${baseRate}</td></tr>
-          ${
-            booking.experience === "mobile"
-              ? `<tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Mobile Travel Fee</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-family:monospace;font-size:13px;text-align:right;">$${booking.travel_fee}</td></tr>`
-              : ""
-          }
-          <tr><td style="padding:12px 14px;color:#ffffff;font-weight:700;font-size:13px;text-transform:uppercase;">Total Price</td><td style="padding:12px 14px;color:#B11226;font-family:monospace;font-weight:800;font-size:18px;text-align:right;">$${booking.total_price}</td></tr>
+          ${pricingRows}
         </table>
 
         <div style="background-color:#111111;border:1px solid #222222;padding:14px;margin-bottom:16px;">
@@ -187,7 +200,7 @@ export async function sendBookingEmails(
     `Service: ${booking.service_name} (${serviceDuration})`,
     `Date & Time: ${booking.booking_date} at ${booking.booking_time}`,
     `Location: ${fullAddress}`,
-    `Total Price: $${booking.total_price}${booking.experience === "mobile" ? ` (includes $${booking.travel_fee} travel fee)` : ""}`,
+    ...pricingText,
     `Payment: Collected directly at time of service (Apple Pay, Zelle, or Cash App)`,
     `Notes: ${booking.notes || "None provided"}`,
     ``,
@@ -221,7 +234,7 @@ export async function sendBookingEmails(
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Service</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-weight:600;font-size:13px;text-align:right;">${safeService} (${safeDuration})</td></tr>
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Date &amp; Time</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#B11226;font-family:monospace;font-weight:700;font-size:13px;text-align:right;">${safeDate} at ${safeTime}</td></tr>
           <tr><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#A1A1A1;font-size:12px;">Location</td><td style="padding:10px 14px;border-bottom:1px solid #1d1d1d;color:#ffffff;font-size:13px;text-align:right;">${safeAddress}</td></tr>
-          <tr><td style="padding:12px 14px;color:#ffffff;font-weight:700;font-size:13px;text-transform:uppercase;">Total Price</td><td style="padding:12px 14px;color:#B11226;font-family:monospace;font-weight:800;font-size:18px;text-align:right;">$${booking.total_price}</td></tr>
+          ${pricingRows}
         </table>
 
         <div style="background-color:#111111;border:1px solid #222222;padding:12px 14px;margin-bottom:16px;">
@@ -255,7 +268,7 @@ export async function sendBookingEmails(
     `Service: ${booking.service_name} (${serviceDuration})`,
     `Date & Time: ${booking.booking_date} at ${booking.booking_time}`,
     `Location: ${fullAddress}`,
-    `Total Price: $${booking.total_price}`,
+    ...pricingText,
     ``,
     `ACCEPTED PAYMENTS / MÉTODOS DE PAGO ACEPTADOS: Apple Pay, Zelle, Cash App`,
     `Payment is made directly to your barber at the time of service.`,

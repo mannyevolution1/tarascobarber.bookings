@@ -1,3 +1,4 @@
+import { parseTip, withTip } from "../pricing";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -40,6 +41,13 @@ export default function BookAppointment() {
   const [step, setStep] = useState(1);
   const [experience, setExperience] = useState<ExperienceType | "">("");
   const [serviceId, setServiceId] = useState<string>("");
+  const [tipChoice, setTipChoice] = useState<number | "custom" | null>(null);
+  const [customTip, setCustomTip] = useState("");
+  const clearTip = () => {
+    setTipChoice(null);
+    setCustomTip("");
+  };
+  const tipAmount = tipChoice === "custom" ? parseTip(customTip) : (tipChoice ?? 0);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string>("");
 
@@ -91,8 +99,8 @@ export default function BookAppointment() {
     if (preselectedSvc) {
       setServiceId(preselectedSvc);
       sessionStorage.removeItem("preselected_service");
-      if (experience) {
-        setStep(3);
+      if (experience || preselectedExp) {
+        setStep(2);
       } else {
         setStep(1);
       }
@@ -228,15 +236,19 @@ export default function BookAppointment() {
     }
   };
 
-  const { travelFee, total } = getPricing();
+  const { travelFee, total: subtotal } = getPricing();
+  const total = withTip(subtotal, tipAmount ?? 0);
 
   const validateStep = () => {
     const errors: string[] = [];
     if (step === 1 && !experience) {
       errors.push("Please select an appointment experience style.");
     }
-    if (step === 2 && !serviceId) {
+    if (step === 2 && !selectedService) {
       errors.push("Please select a barbering service.");
+    }
+    if (step === 2 && tipAmount === null) {
+      errors.push("Enter a tip amount or tap Custom again to skip.");
     }
     if (step === 3) {
       if (!selectedDate) {
@@ -282,7 +294,7 @@ export default function BookAppointment() {
   };
 
   const handleBookSubmit = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || tipAmount === null) return;
 
     setIsSubmitting(true);
     setFormErrors([]);
@@ -296,6 +308,8 @@ export default function BookAppointment() {
         body: JSON.stringify({
           experience,
           serviceId,
+          tipAmount,
+          quotedTotal: total,
           date: selectedDate,
           time: selectedTime,
           fullName: fullName.trim(),
@@ -435,6 +449,7 @@ export default function BookAppointment() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (experience !== "studio") clearTip();
                       setExperience("studio");
                       setFormErrors([]);
                     }}
@@ -471,6 +486,7 @@ export default function BookAppointment() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (experience !== "mobile") clearTip();
                       setExperience("mobile");
                       setFormErrors([]);
                     }}
@@ -496,7 +512,7 @@ export default function BookAppointment() {
                         A domicilio
                       </p>
                       <p className="text-xs text-[#A1A1A1] font-light leading-relaxed">
-                        Orange County, Whittier, Norwalk, Long Beach &amp; surrounding areas. Includes {settings.mobileTravelBufferMin}-min travel buffer.
+                        Orange County, Whittier, Norwalk, Long Beach &amp; surrounding areas. One $15 driving fee per visit.
                       </p>
                     </div>
                   </button>
@@ -522,7 +538,9 @@ export default function BookAppointment() {
                     Seleccionar servicio
                   </p>
                   <p className="text-sm text-[#A1A1A1] font-light mt-2">
-                    Choose from the menu of haircuts, shaves, and grooming packages.
+                    {experience === "mobile"
+                      ? "Each price includes one $15 driving fee per visit."
+                      : "Choose from the menu of haircuts, shaves, and grooming packages."}
                   </p>
                 </div>
 
@@ -532,6 +550,7 @@ export default function BookAppointment() {
                       type="button"
                       key={s.id}
                       onClick={() => {
+                        if (serviceId !== s.id) clearTip();
                         setServiceId(s.id);
                         setFormErrors([]);
                       }}
@@ -558,6 +577,67 @@ export default function BookAppointment() {
                     </button>
                   ))}
                 </div>
+
+                {selectedService && (
+                  <section aria-label="Selected service" className="border-t border-white/15 pt-5 space-y-4">
+                    <fieldset className="min-w-0">
+                      <legend className="text-sm font-bold text-white">
+                        Add a tip <span className="text-white/65 font-normal">· Optional</span>
+                      </legend>
+                      <p className="mt-1 text-sm text-white/80">If you can leave a tip, I appreciate it. Thank you for your support!</p>
+                      <p lang="es" className="mt-1 text-xs text-white/60">Si puedes dejar propina, te lo agradezco. ¡Gracias por tu apoyo!</p>
+                      <div className="grid grid-cols-4 gap-1.5 sm:gap-3 mt-4">
+                        {([5, 10, 15, "custom"] as const).map(choice => (
+                          <button
+                            type="button"
+                            key={choice}
+                            aria-pressed={tipChoice === choice}
+                            onClick={() => {
+                              setFormErrors([]);
+                              if (tipChoice === choice) clearTip();
+                              else {
+                                setTipChoice(choice);
+                                setCustomTip("");
+                              }
+                            }}
+                            className="min-h-12 border border-white/25 text-white font-semibold text-xs sm:text-sm hover:border-white/60 aria-pressed:bg-[#B11226] aria-pressed:border-[#D11A2A] focus-visible:outline-2 focus-visible:outline-white"
+                          >
+                            {choice === "custom" ? "Custom" : `$${choice}`}
+                          </button>
+                        ))}
+                      </div>
+                      {tipChoice === "custom" && (
+                        <div className="mt-3">
+                          <label htmlFor="tip-amount" className="text-xs text-white/80">Custom tip ($) · Propina personalizada</label>
+                          <input
+                            id="tip-amount" inputMode="decimal" type="text" autoComplete="off" autoFocus
+                            value={customTip} placeholder="0.00" aria-invalid={tipAmount === null}
+                            aria-describedby="tip-help" onChange={e => { setCustomTip(e.target.value); setFormErrors([]); }}
+                            className="mt-1 w-full py-3 px-4 bg-[#111] border border-white/25 text-white font-mono text-base"
+                          />
+                          <p id="tip-help" className="mt-1 text-xs text-white/70">
+                            {tipAmount === null && customTip !== "" ? "Use $0 to $9,999.99 with up to two decimal places." : "Enter the amount in dollars."}
+                          </p>
+                        </div>
+                      )}
+                      {tipChoice !== null && (
+                        <button type="button" onClick={() => { clearTip(); setFormErrors([]); }}
+                          className="text-xs text-white/80 underline underline-offset-4 min-h-10">
+                          Remove tip · Quitar propina
+                        </button>
+                      )}
+                    </fieldset>
+                    <div className="space-y-2 text-sm text-white/75 tabular-nums">
+                      <div className="flex justify-between gap-3"><span>{selectedService.name}</span><span>${selectedService.priceComeToMe.toFixed(2)}</span></div>
+                      {experience === "mobile" && <div className="flex justify-between"><span>Driving fee</span><span>${travelFee.toFixed(2)}</span></div>}
+                      {!!tipAmount && <div className="flex justify-between"><span>Tip · Propina</span><span>${tipAmount.toFixed(2)}</span></div>}
+                      <div aria-live="polite" aria-atomic="true" className="border-t border-white/15 pt-3 flex items-center justify-between gap-2 text-white font-bold">
+                        <span>Total due at service</span>
+                        <span className="text-xl">{tipAmount === null ? "—" : `$${total.toFixed(2)}`}</span>
+                      </div>
+                    </div>
+                  </section>
+                )}
               </motion.div>
             )}
 
@@ -881,12 +961,18 @@ export default function BookAppointment() {
                             <span className="font-mono text-white tabular-nums">${travelFee}</span>
                           </div>
                         )}
+                        {!!tipAmount && (
+                          <div className="flex justify-between">
+                            <span className="text-white/70">Tip · Propina</span>
+                            <span className="font-mono text-white tabular-nums">${tipAmount.toFixed(2)}</span>
+                          </div>
+                        )}
                         <div className="border-t border-white/5 pt-3 mt-3 flex justify-between items-baseline">
                           <span className="text-sm font-bold text-white uppercase">
                             Total Due at Service:
                           </span>
                           <span className="text-2xl font-black text-[#B11226] font-mono tabular-nums">
-                            ${total}
+                            ${total.toFixed(2)}
                           </span>
                         </div>
                       </div>
@@ -964,9 +1050,11 @@ export default function BookAppointment() {
                     <span className="font-semibold text-white">Date &amp; Time:</span>{" "}
                     {submittedBooking.date} at {submittedBooking.time}
                   </p>
+                  {submittedBooking.travelFee > 0 && <p>Driving fee included · ${submittedBooking.travelFee.toFixed(2)}</p>}
+                  {submittedBooking.tipAmount > 0 && <p>Tip included · ${submittedBooking.tipAmount.toFixed(2)}</p>}
                   <p className="text-white/80 font-light">
                     <span className="font-semibold text-white">Total Due at Service:</span>{" "}
-                    <span className="font-mono text-white font-bold">${submittedBooking.totalPrice}</span>
+                    <span className="font-mono text-white font-bold">${submittedBooking.totalPrice.toFixed(2)}</span>
                   </p>
                   <p className="text-white/70 font-light pt-2 border-t border-white/5">
                     Payment is made directly to your barber at the time of service (Apple Pay, Zelle, or Cash App).
@@ -981,6 +1069,7 @@ export default function BookAppointment() {
                     setStep(1);
                     setExperience("");
                     setServiceId("");
+                    clearTip();
                     setSelectedDate("");
                     setSelectedTime("");
                     setFullName("");
@@ -1024,7 +1113,8 @@ export default function BookAppointment() {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="px-6 py-3 bg-white hover:bg-white/90 text-[#050505] font-semibold text-xs uppercase tracking-widest flex items-center gap-1.5 transition-colors"
+                  disabled={step === 2 && tipAmount === null}
+                  className="disabled:opacity-50 px-6 py-3 bg-white hover:bg-white/90 text-[#050505] font-semibold text-xs uppercase tracking-widest flex items-center gap-1.5 transition-colors"
                 >
                   <span>Continue</span>
                   <ArrowRight className="w-4 h-4" />

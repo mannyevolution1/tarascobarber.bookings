@@ -312,7 +312,7 @@ export default function AdminPayments({
                       </span>
                       {t.tipAmount > 0 && (
                         <span className="text-[10px] text-emerald-400">
-                          incl. ${t.tipAmount.toFixed(2)} tip
+                          {t.paymentStatus === "unpaid" ? "Selected" : "Recorded"} tip · ${t.tipAmount.toFixed(2)}
                         </span>
                       )}
                     </td>

@@ -204,7 +204,7 @@ export default function AdminSettings({
                 className="w-full bg-[#111111] border border-white/10 text-white px-3 py-2.5 font-mono outline-none"
               />
             </div>
-            <p className="self-center text-white/70">Set travel fees per service under Services &amp; Pricing using the mobile rate.</p>
+            <p className="self-center text-white/70">Mobile prices include a $15 driving fee per visit.</p>
           </div>
 
           <div className="p-3 bg-[#111111] border border-white/5 text-[11px] text-white/60 leading-relaxed">
